@@ -125,6 +125,28 @@ async function tilt() {
   await page.close();
 }
 
+async function sound() {
+  const page = await open(844, 390, { lenk: 'tasten', copilot: 0 });
+  await page.getByRole('button', { name: 'Meisterschaft' }).tap();
+  for (const stage of [0, 1, 2]) {
+    await page.evaluate(s => __game.begin(s, 'cup', 15), stage);
+    await page.waitForFunction(s => MUS.playing === 's' + s, stage, { polling: 100 });
+  }
+  const level = await page.evaluate(async () => {
+    const ear = SND.ctx.createAnalyser(),
+      d = new Float32Array(2048),
+      peak = () => (ear.getFloatTimeDomainData(d), Math.max(...d.map(Math.abs)));
+    SND.out.connect(ear);
+    for (const k in SFX) SFX[k](5);
+    for (let i = 0; i < 240; i++) __game.step(1 / 60);
+    await new Promise(r => setTimeout(r, 300));
+    return [SND.ctx.state, peak()];
+  });
+  assert.equal(level[0], 'running');
+  assert.ok(level[1] > 0.02, `Pegel ${level[1]}`);
+  await page.close();
+}
+
 async function offline() {
   const page = await open(844, 390, {});
   await page.evaluate(async () => {
@@ -147,6 +169,7 @@ try {
       [1024, 700, 0],
     ].map(buttons),
     tilt(),
+    sound(),
   ]);
   await offline();
   console.log('Alles in Ordnung');

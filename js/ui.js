@@ -19,7 +19,8 @@ const CYC = {
   sens: ['Empfindl.', ['Sanft', 'Normal', 'Direkt']],
   level: ['Gegner', ['Leicht', 'Normal', 'Profi']],
   cam: ['Kamera', ['Verfolger', 'Haube']],
-  musik: ['Musik', ['Aus', 'An']],
+  musikVol: ['Musik', ['Aus', 'Leise', 'Normal', 'Laut']],
+  fxVol: ['Effekte', ['Aus', 'Leise', 'Normal', 'Laut']],
   copilot: ['Copilot', ['Stumm', 'Spricht']],
   car: ['Auto', CARS.map(c => c.name)],
 };
@@ -40,6 +41,7 @@ function cyc(key, after) {
     const n = ks[(ks.indexOf(String(OPT[key])) + 1) % ks.length];
     OPT[key] = isNaN(n) ? n : +n;
     if (key === 'lenk') wish = n;
+    setVolume();
     saveOpt();
     paint();
     if (key === 'lenk') {
@@ -101,7 +103,7 @@ function logo() {
   c.className = 'px';
   c.style.cssText = 'width:calc(var(--u)*220);height:calc(var(--u)*40)';
   c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', "Rallye-95");
+  c.setAttribute('aria-label', 'Rallye-95');
   const t = canvas(220, 40),
     y = t.getContext('2d');
   text(y, 'Rallye-95', 0, 0, 4, '#fff', 0, null);
@@ -146,7 +148,7 @@ function titleScreen() {
   menuScene();
   show(d => {
     const l = logo(),
-      s = pxText("Pixel-Rallyespiel", 1, '#fff');
+      s = pxText('Pixel-Rallyespiel', 1, '#fff');
     d.append(
       l,
       s,
@@ -193,7 +195,7 @@ function optScreen() {
   show(d => {
     const g = document.createElement('div');
     g.className = 'grid';
-    g.append(...['lenk', 'sens', 'level', 'cam', 'musik', 'copilot'].map(k => cyc(k)));
+    g.append(...['lenk', 'sens', 'level', 'cam', 'musikVol', 'fxVol', 'copilot'].map(k => cyc(k)));
     d.append(pxText('Optionen', 3, '#ffe27a'), g, sp(), row(btn('Zurück', titleScreen)), hintBox());
     if (isIOS && !installed) hint('Vollbild: Teilen, dann zum Home-Bildschirm');
   }, 1);
@@ -201,8 +203,8 @@ function optScreen() {
 function pause() {
   if (G.mode !== 'race' || G.over || G.paused) return;
   G.paused = true;
-  engine(false, 0, 0, 0, '', 0);
-  MUS.on = false;
+  driveSound(null);
+  music(MUS.want, 0.35);
   if (window.speechSynthesis)
     try {
       speechSynthesis.cancel();
@@ -210,7 +212,7 @@ function pause() {
   show(d => {
     const g = document.createElement('div');
     g.className = 'grid';
-    g.append(...['lenk', 'sens', 'cam', 'musik'].map(k => cyc(k)));
+    g.append(...['lenk', 'sens', 'cam', 'musikVol', 'fxVol'].map(k => cyc(k)));
     d.append(
       pxText('Pause', 3, '#ffe27a'),
       row(
@@ -223,7 +225,7 @@ function pause() {
               const a = tiltAngle();
               IN.zero = Math.abs(a) < 12 ? a : 0;
             }
-            MUS.on = !!OPT.musik;
+            music(MUS.want);
             show(null);
           },
           { go: 1, k: 2 },
@@ -326,19 +328,7 @@ function step(dt) {
       tick(DT);
     }
   }
-  if (G.mode === 'race' && !G.paused && !G.over) {
-    const g = Math.max(
-        1,
-        GEARS.findIndex(v => P.v < v),
-      ),
-      a = GEARS[g - 1],
-      b = g === 5 ? 58 : GEARS[g],
-      w =
-        G.t < 0 ? (IN.gas ? 0.75 : 0.15) : clamp(0.35 + ((Math.max(0, P.v) - a) / (b - a)) * 0.62 - (g === 1 ? 0.2 : 0), 0.12, 1);
-    G.rpm = lerp(G.rpm || 0, w, Math.min(1, dt * 12));
-    engine(true, G.rpm, P.inp.gas, Math.abs(P.slip), P.air ? '' : Math.abs(P.lat) > HW ? 'rand' : P.surf, Math.abs(P.v));
-  }
-  musicTick();
+  if (G.mode === 'race' && !G.paused && !G.over) driveSound(soundState(dt));
   render(dt);
   drawHud();
 }

@@ -219,7 +219,7 @@ function startRace(si, kind, startPos) {
   cam.init = true;
   show(null);
   audioInit();
-  music(true, si);
+  music('s' + si);
   IN.zero = 0;
   if (tiltOn()) {
     const a = tiltAngle();
@@ -233,6 +233,7 @@ function menuScene() {
   G.demo = true;
   G.paused = false;
   G.t = 0;
+  driveSound(null);
   P = newCar(world.T, world.T.L * 0.06, 0, CARS[OPT.car]);
   P.vx = Math.sin(P.h) * 25;
   P.vz = Math.cos(P.h) * 25;
@@ -241,7 +242,7 @@ function menuScene() {
   skids = [];
   msg = note = null;
   cam.init = true;
-  music(false);
+  music('menu', 0.85);
 }
 function moveRivals(T, dt) {
   for (const r of rivals) {
@@ -298,6 +299,7 @@ function moveRivals(T, dt) {
       SFX.pass();
       say2('Überholt!', '#9be36b', 1, 2);
     }
+    if (!r.ahead && ahead && !G.over && G.t > 1) SFX.lost();
     r.ahead = ahead;
   }
 }
@@ -337,6 +339,8 @@ function tick(dt) {
     stepCar(T, P, inp, dt);
     if (pg && !inp.gas && P.v > 18 && run) SFX.turbo();
     P.pg = inp.gas;
+    if (P.air && !P.wasAir && run) SFX.jump();
+    P.wasAir = P.air;
   }
   P.inp = inp;
   moveRivals(T, dt);
@@ -350,7 +354,7 @@ function tick(dt) {
     P.bump = 0;
   }
   if (P.land > 3) {
-    if (G.mode === 'race') SFX.bump(P.land);
+    if (G.mode === 'race') SFX.land(P.land);
     cam.sh = Math.min(0.4, P.land * 0.04);
     dust(P, 10);
   }
@@ -394,7 +398,7 @@ function tick(dt) {
   if (G.kind === 'cup') {
     const o = Math.ceil(G.tl);
     G.tl -= dt;
-    if (o <= 10 && Math.ceil(G.tl) < o) SFX.beep(0);
+    if (o <= 10 && Math.ceil(G.tl) < o) SFX.low();
     if (G.tl <= 0) {
       G.tl = 0;
       return finish(false);
@@ -409,6 +413,7 @@ function tick(dt) {
       G.lapT = 0;
       G.lap++;
       if (G.lap > G.laps) return finish(true);
+      if (G.lap === G.laps) musicHurry();
       say2(G.lap === G.laps ? 'Letzte Runde' : 'Runde ' + G.lap, '#ffe27a', 2, 2);
     }
     if (G.kind === 'cup') {
@@ -416,7 +421,7 @@ function tick(dt) {
       if (!lap) say2('Zeit verlängert!', '#ffe27a', 2, 2);
       G.ext = 2;
     }
-    SFX.check();
+    lap ? SFX.lap() : SFX.check();
   }
   G.ext = Math.max(0, (G.ext || 0) - dt);
   for (let k = 0; k < T.notes.length; k++) {
@@ -430,12 +435,52 @@ function tick(dt) {
   }
   G.wrong = Math.cos(P.h - P.th) < -0.2 && P.v > 2 ? G.wrong + dt : 0;
 }
+/* Zustand des Autos für die Fahrgeräusche */
+function soundState(dt) {
+  const T = world.T,
+    run = G.t >= 0,
+    v = Math.abs(P.v);
+  /* Hochschalten erst oberhalb, Zurückschalten erst deutlich unterhalb der Schwelle, sonst flattert das Getriebe */
+  let g = G.gear || 1;
+  while (g < 5 && v > GEARS[g]) g++;
+  while (g > 1 && v < GEARS[g - 1] - 2.5) g--;
+  G.gear = g;
+  const lo = GEARS[g - 1],
+    hi = g === 5 ? 58 : GEARS[g],
+    want = run ? clamp((g === 1 ? 0.15 : 0.42) + ((v - lo) / (hi - lo)) * (g === 1 ? 0.83 : 0.56), 0.1, 1) : IN.gas ? 0.75 : 0.12;
+  G.rpm = lerp(G.rpm || 0, want, Math.min(1, dt * 12));
+  let near = null;
+  for (const r of rivals) if (r.x != null && (!near || Math.abs(r.dist - P.dist) < Math.abs(near.dist - P.dist))) near = r;
+  const d = near ? Math.hypot(near.x - P.x, near.z - P.z) : 99,
+    side = near ? (-(near.x - P.x) * Math.cos(P.h) + (near.z - P.z) * Math.sin(P.h)) / Math.max(d, 4) : 0;
+  let crowd = 0;
+  for (const s of world.crowd) crowd = Math.max(crowd, 1 - Math.abs(wrapS(T, s - P.s)) / 45);
+  return {
+    dt,
+    gear: g,
+    rpm: G.rpm,
+    gas: run ? P.inp.gas : IN.gas,
+    slip: Math.abs(P.slip),
+    surf: P.air || !run ? '' : Math.abs(P.lat) > HW ? 'rand' : P.surf,
+    speed: v,
+    wall: Math.abs(P.lat) > LIM - 0.15 && v > 4,
+    crowd,
+    rival:
+      d < 45
+        ? {
+            near: (1 - d / 45) ** 1.5,
+            rate: 0.75 + (near.v / 50) * 1.15 + clamp((P.v - near.v) * Math.sign(near.dist - P.dist) * 0.006, -0.1, 0.1),
+            pan: clamp(side, -1, 1),
+          }
+        : null,
+  };
+}
 function finish(ok) {
   G.over = ok ? 1 : 2;
   G.overT = 0;
   const s = G.stage;
-  engine(false, 0, 0, 0, '', 0);
-  MUS.on = false;
+  driveSound(null);
+  music(null);
   note = null;
   if (ok) {
     SFX.win();
@@ -769,10 +814,7 @@ function drawHud() {
   }
   /* Tacho */
   const kmh = Math.abs(P.v) * 3.6,
-    g = Math.max(
-      1,
-      GEARS.findIndex(v => P.v < v),
-    ),
+    g = G.gear || 1,
     cx = touch ? Math.min(W / 2 + 94, sr - pw * (t ? 2 : 1) - 60) : sr - 60,
     ty = sb - 30;
   textO(c, Math.round(kmh), cx + 6, ty, 3, '#fff', 1);

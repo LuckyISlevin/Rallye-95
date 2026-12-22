@@ -27,14 +27,19 @@ Kurz anbremsen und einlenken löst den Drift aus.
 | `js/stages.js` | Etappen: Streckenpunkte, Untergrund, Sprünge, Farben, Bewuchs |
 | `js/track.js` | Streckenberechnung, Richttempo, Ansagen des Copiloten |
 | `js/gfx.js` | WebGL, Texturen, Autos, Landschaft |
-| `js/audio.js` | Einstellungen, Schwierigkeit, Motor, Effekte, Musik, Sprachausgabe |
+| `js/audio.js` | Einstellungen, Schwierigkeit, Fahrgeräusche, Effekte, Musikwiedergabe, Sprachausgabe |
+| `js/music.js` | Die vier Musikstücke als Noten und ihr Synthesizer, läuft als Web Worker |
 | `js/input.js` | Neigungssensor, Touchflächen, Tastatur, Gamepad, Ansicht |
 | `js/game.js` | Fahrphysik, Gegner, Rennablauf, Zeichnen, HUD |
 | `js/ui.js` | Menüs und Hauptschleife |
 | `sw.js` | Offline-Cache, neue Dateien dort in `FILES` eintragen |
 
-Die Skripte werden in dieser Reihenfolge geladen und teilen sich einen Gültigkeitsbereich.
+Bis auf `music.js` und `sw.js` werden die Skripte in dieser Reihenfolge geladen und teilen sich einen Gültigkeitsbereich.
+
+## Ton
+
+Alle Klänge entstehen im Code, es gibt keine Audiodateien. Lautstärke von Musik und Effekten steht in den Optionen. Am iPhone gilt der Stummschalter auch fürs Spiel.
 
 ## Test
 
-`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung und Offline-Betrieb.
+`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton und Offline-Betrieb.

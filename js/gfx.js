@@ -995,7 +995,9 @@ function buildWorld(si) {
     const p = sideP(mod(i, N), lat, 0);
     return [p[0], T.y[mod(i, N)] + 0.1, p[2]];
   };
+  const crowd = [];
   const fans = (i, q, n) => {
+    crowd.push(mod(i + n / 2, N) * T.ds);
     for (let k = 0; k < n; k++) {
       const p = spot(i + k, q * (LIM + 1.4 + R()));
       board(pv, p[0], p[1] + 0.1, p[2], 5, 1.85, SPR['fans' + 'abc'[(R() * 3) | 0]], W3);
@@ -1099,6 +1101,7 @@ function buildWorld(si) {
   }
   world = {
     si,
+    crowd,
     st,
     T,
     hAt,

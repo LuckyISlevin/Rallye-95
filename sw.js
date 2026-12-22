@@ -7,7 +7,7 @@ const FILES = [
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  ...['base', 'stages', 'track', 'gfx', 'audio', 'input', 'game', 'ui'].map(n => `js/${n}.js`),
+  ...['base', 'stages', 'track', 'gfx', 'audio', 'music', 'input', 'game', 'ui'].map(n => `js/${n}.js`),
 ];
 
 self.addEventListener('install', e => {
