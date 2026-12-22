@@ -162,7 +162,7 @@ function titleScreen() {
           }),
         { go: 1, k: 2 },
       ),
-      row(btn('Zeitfahren', stageScreen), btn('Optionen', optScreen)),
+      row(btn('Zeitfahren', stageScreen), btn('Optionen', optScreen), updateSlot()),
       cyc('car', () => {
         P.spec = CARS[OPT.car];
         info();
@@ -175,8 +175,71 @@ function titleScreen() {
       h.append(pxText(CARS[OPT.car].info, 1, '#fff'));
     };
     info();
+    const v = pxText('Version ' + VERSION, 1, '#fff');
+    v.id = 'ver';
+    v.setAttribute('role', 'img');
+    v.setAttribute('aria-label', 'Version ' + VERSION);
+    d.append(v);
+    const old = store.get('version', null);
+    if (old && old !== VERSION) hint('Aktualisiert auf Version ' + VERSION);
+    store.set('version', VERSION);
   });
 }
+/* Platz im Startmenü, der sich füllt, sobald eine neue Version gefunden ist */
+function updateSlot() {
+  const s = document.createElement('span');
+  s.id = 'updSlot';
+  fillSlot(s);
+  return s;
+}
+function fillSlot(s = $('updSlot')) {
+  if (s && UPD.neu) s.replaceChildren(btn('Update ' + UPD.neu, doUpdate, { go: 1 }));
+}
+async function doUpdate() {
+  hint('Update wird geladen');
+  if (!(await runUpdate())) hint('Update fehlgeschlagen, bitte nochmal versuchen');
+}
+/* Zeile in den Optionen: zeigt die Version, sucht auf Tippen und wird bei einem Fund zum Update-Button */
+function versionButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  const paint = (l, r, go) => {
+    b.className = go ? 'opt go' : 'opt';
+    b.replaceChildren(pxText(l, 1, go ? '#fff' : '#b9a9d6'), pxText(r, 1, '#ffe27a'));
+    b.setAttribute('aria-label', l + ': ' + r);
+  };
+  const idle = () => (UPD.neu ? paint('Update laden', UPD.neu, 1) : paint('Version ' + VERSION, 'Update suchen'));
+  idle();
+  b.addEventListener('click', async () => {
+    audioInit();
+    SFX.ui();
+    if (b.busy) return;
+    b.busy = true;
+    let r = null;
+    if (UPD.neu) await doUpdate();
+    else {
+      paint('Version ' + VERSION, 'Suche');
+      r = await checkUpdate();
+      hint(
+        r === 'neu'
+          ? 'Neue Version gefunden, zum Laden antippen'
+          : r === 'aktuell'
+            ? 'Du hast die neueste Version'
+            : 'Keine Verbindung',
+      );
+    }
+    b.busy = false;
+    if (UPD.neu || !r) idle();
+    else paint('Version ' + VERSION, r === 'aktuell' ? 'Aktuell' : 'Offline');
+  });
+  return b;
+}
+/* Beim Start und beim Zurückkehren still nachsehen, höchstens alle zehn Minuten */
+async function autoCheck() {
+  if (document.hidden || Date.now() - UPD.last < 6e5) return;
+  if ((await checkUpdate()) === 'neu') fillSlot();
+}
+document.addEventListener('visibilitychange', autoCheck);
 function stageScreen() {
   show(d => {
     const b = store.get('best', {});
@@ -195,8 +258,10 @@ function optScreen() {
   show(d => {
     const g = document.createElement('div');
     g.className = 'grid';
-    g.append(...['lenk', 'sens', 'level', 'cam', 'musikVol', 'fxVol', 'copilot'].map(k => cyc(k)));
-    d.append(pxText('Optionen', 3, '#ffe27a'), g, sp(), row(btn('Zurück', titleScreen)), hintBox());
+    g.append(...['lenk', 'sens', 'level', 'cam', 'musikVol', 'fxVol', 'copilot'].map(k => cyc(k)), versionButton());
+    const head = row(pxText('Optionen', 3, '#ffe27a'), sp(), btn('Zurück', titleScreen));
+    head.style.cssText = 'align-self:stretch;align-items:center';
+    d.append(head, g, hintBox());
     if (isIOS && !installed) hint('Vollbild: Teilen, dann zum Home-Bildschirm');
   }, 1);
 }
@@ -350,6 +415,7 @@ if (!gl) {
   assets();
   layout();
   titleScreen();
+  autoCheck();
   requestAnimationFrame(frame);
   /* Zugriff für tests/ und die Browserkonsole */
   window.__game = {

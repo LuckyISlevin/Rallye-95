@@ -23,6 +23,7 @@ Kurz anbremsen und einlenken löst den Drift aus.
 
 | Datei | Inhalt |
 |---|---|
+| `js/version.js` | Versionsnummer |
 | `js/base.js` | Helfer, Speicher, Pixelfont |
 | `js/stages.js` | Etappen: Streckenpunkte, Untergrund, Sprünge, Farben, Bewuchs |
 | `js/track.js` | Streckenberechnung, Richttempo, Ansagen des Copiloten |
@@ -31,10 +32,15 @@ Kurz anbremsen und einlenken löst den Drift aus.
 | `js/music.js` | Die vier Musikstücke als Noten und ihr Synthesizer, läuft als Web Worker |
 | `js/input.js` | Neigungssensor, Touchflächen, Tastatur, Gamepad, Ansicht |
 | `js/game.js` | Fahrphysik, Gegner, Rennablauf, Zeichnen, HUD |
+| `js/update.js` | Versionsprüfung und Update |
 | `js/ui.js` | Menüs und Hauptschleife |
 | `sw.js` | Offline-Cache, neue Dateien dort in `FILES` eintragen |
 
 Bis auf `music.js` und `sw.js` werden die Skripte in dieser Reihenfolge geladen und teilen sich einen Gültigkeitsbereich.
+
+## Neue Version veröffentlichen
+
+`VERSION` in `js/version.js` hochzählen und auf `main` pushen. Das Spiel vergleicht seine Nummer beim Start mit dem Server und zeigt bei einer höheren einen Update-Button. Ohne neue Nummer erscheint kein Button.
 
 ## Ton
 
@@ -42,4 +48,4 @@ Alle Klänge entstehen im Code, es gibt keine Audiodateien. Lautstärke von Musi
 
 ## Test
 
-`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton und Offline-Betrieb.
+`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton, Update und Offline-Betrieb.

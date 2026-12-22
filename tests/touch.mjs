@@ -14,11 +14,13 @@ const types = {
   png: 'image/png',
   webmanifest: 'application/manifest+json',
 };
+let serverVersion = null; // gesetzt = auf dem Server liegt schon ein neuerer Stand
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname.replace(/^\/spiel\//, '') || 'index.html'; // Unterordner wie bei GitHub Pages
   try {
-    const body = await readFile(root + path);
-    res.writeHead(200, { 'content-type': types[path.split('.').pop()] }).end(body);
+    let body = await readFile(root + path);
+    if (serverVersion && path === 'js/version.js') body = String(body).replace(/'[\d.]+'/, `'${serverVersion}'`);
+    res.writeHead(200, { 'content-type': types[path.split('.').pop()], 'cache-control': 'max-age=600' }).end(body); // wie GitHub Pages
   } catch {
     res.writeHead(404).end();
   }
@@ -160,6 +162,31 @@ async function offline() {
   await page.close();
 }
 
+async function update(withWorker) {
+  serverVersion = null;
+  const page = await open(844, 390, {}),
+    text = () => page.evaluate(() => document.getElementById('live').textContent),
+    search = page.getByRole('button', { name: /^Version/ });
+  if (withWorker) {
+    await page.evaluate(() => navigator.serviceWorker.register('sw.js'));
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+  }
+  await page.getByRole('button', { name: 'Optionen' }).tap();
+  await search.tap();
+  await page.waitForFunction(() => document.getElementById('live').textContent);
+  assert.equal(await text(), 'Du hast die neueste Version');
+  await page.context().setOffline(true);
+  await search.tap();
+  await page.waitForFunction(() => document.getElementById('live').textContent === 'Keine Verbindung');
+  await page.context().setOffline(false);
+  serverVersion = '99.0.0';
+  await search.tap();
+  await page.getByRole('button', { name: 'Update laden: 99.0.0' }).tap();
+  await page.waitForFunction(() => VERSION === '99.0.0');
+  assert.equal(await text(), 'Aktualisiert auf Version 99.0.0');
+  await page.close();
+}
+
 try {
   await Promise.all([
     ...[
@@ -172,6 +199,8 @@ try {
     sound(),
   ]);
   await offline();
+  await update(false);
+  await update(true);
   console.log('Alles in Ordnung');
 } finally {
   await browser.close();

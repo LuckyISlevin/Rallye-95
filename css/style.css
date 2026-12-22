@@ -109,6 +109,11 @@ button.opt {
   justify-content: space-between;
   width: calc(var(--u) * 186);
 }
+#ver {
+  position: absolute;
+  right: calc(var(--sr) + var(--u) * 14);
+  bottom: calc(var(--sb) + var(--u) * 8);
+}
 button:active {
   transform: translateY(calc(var(--u) * 1));
 }
