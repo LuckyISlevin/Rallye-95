@@ -1,4 +1,4 @@
-# Schotter '95
+# Rallye-95
 
 Pixel-Rallyespiel fürs Handy im Querformat. Lenken durch Neigen, Gas und Bremse per Touch. Reines HTML, CSS und JavaScript mit WebGL, ohne Build-Schritt und ohne Bibliotheken.
 

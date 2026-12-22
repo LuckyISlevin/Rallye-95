@@ -35,7 +35,7 @@ async function open(width, height, opt) {
   page.on('response', r => assert.ok(r.ok(), `${r.url()} ${r.status()}`));
   await page.addInitScript(o => {
     window.__hold = 1;
-    localStorage.setItem('schotter95.opt', JSON.stringify(o));
+    localStorage.setItem('rallye95.opt', JSON.stringify(o));
     DeviceMotionEvent.requestPermission = async () => {
       setInterval(
         () => dispatchEvent(Object.assign(new Event('deviceorientation'), window.__lage ?? { beta: 0, gamma: -60 })),

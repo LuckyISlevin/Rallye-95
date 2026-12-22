@@ -96,23 +96,23 @@ const hintBox = () => {
   return hintEl;
 };
 function logo() {
-  const c = canvas(204, 40),
+  const c = canvas(220, 40),
     x = c.getContext('2d');
   c.className = 'px';
-  c.style.cssText = 'width:calc(var(--u)*204);height:calc(var(--u)*40)';
+  c.style.cssText = 'width:calc(var(--u)*220);height:calc(var(--u)*40)';
   c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', "Schotter '95");
-  const t = canvas(204, 40),
+  c.setAttribute('aria-label', "Rallye-95");
+  const t = canvas(220, 40),
     y = t.getContext('2d');
-  text(y, 'Schotter', 0, 0, 4, '#fff', 0, null);
+  text(y, 'Rallye-95', 0, 0, 4, '#fff', 0, null);
   y.globalCompositeOperation = 'source-atop';
   ['#fff3b8', '#ffe27a', '#ffc24a', '#ff9a3c', '#f06a2e', '#d5382c', '#d5382c'].forEach((k, i) => {
     y.fillStyle = k;
-    y.fillRect(0, i * 4, 204, 4);
+    y.fillRect(0, i * 4, 220, 4);
   });
-  const o = canvas(204, 40),
+  const o = canvas(220, 40),
     z = o.getContext('2d');
-  text(z, 'Schotter', 0, 0, 4, '#1b1420', 0, null);
+  text(z, 'Rallye-95', 0, 0, 4, '#1b1420', 0, null);
   for (let i = 5; i > 0; i--) x.drawImage(o, i > 3 ? 3 : i, i);
   x.drawImage(t, 0, 0);
   return c;
@@ -146,7 +146,7 @@ function titleScreen() {
   menuScene();
   show(d => {
     const l = logo(),
-      s = pxText("Pixel-Rallye '95", 1, '#fff');
+      s = pxText("Pixel-Rallyespiel", 1, '#fff');
     d.append(
       l,
       s,

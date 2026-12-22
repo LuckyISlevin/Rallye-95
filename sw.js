@@ -1,5 +1,5 @@
 // Offline-Unterstützung. Netz zuerst: nach einem Push kommt sofort der neue Stand, der Cache springt nur ohne Verbindung ein.
-const CACHE = 'schotter95';
+const CACHE = 'rallye95';
 const FILES = [
   './',
   'manifest.webmanifest',

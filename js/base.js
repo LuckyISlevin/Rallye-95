@@ -41,7 +41,7 @@ const $ = id => document.getElementById(id);
 const store = {
   get(k, d) {
     try {
-      const v = localStorage.getItem('schotter95.' + k);
+      const v = localStorage.getItem('rallye95.' + k);
       return v == null ? d : JSON.parse(v);
     } catch {
       return d;
@@ -49,7 +49,7 @@ const store = {
   },
   set(k, v) {
     try {
-      localStorage.setItem('schotter95.' + k, JSON.stringify(v));
+      localStorage.setItem('rallye95.' + k, JSON.stringify(v));
     } catch {}
   },
 };
