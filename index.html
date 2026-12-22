@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Schotter '95</title>
+<meta name="description" content="Pixel-Rallyespiel im Stil der 90er-Automaten: Lenken durch Neigen, Gas und Bremse per Touch, drei Etappen, Zeitfahren und Meisterschaft.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1b1420">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="safe"></div>
+<main id="stage" aria-label="Schotter '95, Pixel-Rallyespiel">
+  <canvas id="gl"></canvas>
+  <canvas id="hud" aria-hidden="true"></canvas>
+  <div id="zones"></div>
+  <div id="ui"></div>
+  <div id="live" class="sr" aria-live="polite"></div>
+</main>
+<!-- Klassische Skripte in fester Reihenfolge, sie teilen sich einen gemeinsamen Gültigkeitsbereich -->
+<script src="js/base.js"></script>
+<script src="js/stages.js"></script>
+<script src="js/track.js"></script>
+<script src="js/gfx.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

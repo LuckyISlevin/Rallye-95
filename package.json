@@ -1,0 +1,6 @@
+{
+  "name": "rallye-95",
+  "private": true,
+  "scripts": { "start": "npx http-server -c-1 .", "test": "node tests/touch.mjs" },
+  "devDependencies": { "playwright": "^1.63.0" }
+}

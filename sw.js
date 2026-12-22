@@ -1,0 +1,36 @@
+// Offline-Unterstützung. Netz zuerst: nach einem Push kommt sofort der neue Stand, der Cache springt nur ohne Verbindung ein.
+const CACHE = 'schotter95';
+const FILES = [
+  './',
+  'manifest.webmanifest',
+  'css/style.css',
+  'icons/icon-180.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  ...['base', 'stages', 'track', 'gfx', 'audio', 'input', 'game', 'ui'].map(n => `js/${n}.js`),
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then(c => c.addAll(FILES))
+      .then(() => self.skipWaiting()),
+  );
+});
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  e.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const res = await fetch(e.request, { cache: 'no-cache' });
+        if (res.ok) await cache.put(e.request, res.clone());
+        return res;
+      } catch {
+        return (await cache.match(e.request, { ignoreSearch: true })) ?? Response.error();
+      }
+    })(),
+  );
+});

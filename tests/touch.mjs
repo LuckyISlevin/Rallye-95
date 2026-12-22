@@ -1,0 +1,156 @@
+// Prüft mit echten Touch-Eingaben in mehreren Displaygrößen: jede Taste löst genau ihre Funktion aus,
+// Lenken geht in die richtige Richtung, Bremse bei Stillstand fährt rückwärts, Neigen lenkt, offline läuft weiter.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const types = {
+  html: 'text/html',
+  js: 'text/javascript',
+  css: 'text/css',
+  png: 'image/png',
+  webmanifest: 'application/manifest+json',
+};
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://x').pathname.replace(/^\/spiel\//, '') || 'index.html'; // Unterordner wie bei GitHub Pages
+  try {
+    const body = await readFile(root + path);
+    res.writeHead(200, { 'content-type': types[path.split('.').pop()] }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+}).listen(0);
+await new Promise(r => server.once('listening', r));
+const url = `http://localhost:${server.address().port}/spiel/`;
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+
+async function open(width, height, opt) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  page.on('pageerror', e => {
+    throw e;
+  });
+  page.on('response', r => assert.ok(r.ok(), `${r.url()} ${r.status()}`));
+  await page.addInitScript(o => {
+    window.__hold = 1;
+    localStorage.setItem('schotter95.opt', JSON.stringify(o));
+    DeviceMotionEvent.requestPermission = async () => {
+      setInterval(
+        () => dispatchEvent(Object.assign(new Event('deviceorientation'), window.__lage ?? { beta: 0, gamma: -60 })),
+        20,
+      );
+      return 'granted';
+    };
+  }, opt);
+  await page.goto(url);
+  return page;
+}
+
+async function buttons([width, height, inset]) {
+  const page = await open(width, height, { lenk: 'tasten' });
+  await page.evaluate(i => {
+    const s = document.getElementById('safe').style,
+      land = innerWidth > innerHeight;
+    s.padding = land ? `0 ${i}px` : `${i}px 0`;
+    dispatchEvent(new Event('resize'));
+    __game.begin(0, 'time', 1);
+    for (let n = 0; n < 600; n++) __game.tick(1 / 120);
+  }, inset);
+  const cdp = await page.context().newCDPSession(page);
+  const g = await page.evaluate(() => ({
+    p: pads(),
+    u: VIEW.u,
+    y: VIEW.H - VIEW.sb / VIEW.u - 28,
+    rot: VIEW.rot,
+    vw: innerWidth,
+  }));
+  const press = async (k, f = 0.5) => {
+    const x = (g.p[k][0] + g.p[k][1] * f) * g.u,
+      y = g.y * g.u;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [g.rot ? { x: g.vw - y, y: x } : { x, y }] });
+  };
+  const release = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  for (const k in g.p)
+    for (const f of [0.05, 0.5, 0.95]) {
+      await press(k, f);
+      const hit = await page.evaluate(() =>
+        Object.entries({ L: IN.l, R: IN.r, B: IN.bT, G: IN.gT })
+          .filter(e => e[1])
+          .map(e => e[0])
+          .join(),
+      );
+      await release();
+      assert.equal(hit, k, `${width}x${height}: Taste ${k} bei ${f}`);
+    }
+  const hold = async (k, sec) => {
+    await press(k);
+    const r = await page.evaluate(s => {
+      const h = __game.P.h;
+      for (let i = 0; i < s * 60; i++) __game.step(1 / 60);
+      return { v: __game.P.v, dh: __game.P.h - h };
+    }, sec);
+    await release();
+    await page.evaluate(() => {
+      for (let i = 0; i < 20; i++) __game.step(1 / 60);
+    }); // Lenkung zurück zur Mitte
+    return r;
+  };
+  assert.ok((await hold('G', 2)).v > 15);
+  assert.ok((await hold('R', 0.4)).dh < -0.05, 'rechts');
+  assert.ok((await hold('L', 0.4)).dh > 0.05, 'links');
+  assert.ok((await hold('B', 4)).v < -5, 'rückwärts');
+  await page.close();
+}
+
+async function tilt() {
+  const page = await open(844, 390, { lenk: 'neigen' });
+  await page.getByRole('button', { name: 'Meisterschaft' }).tap();
+  await page.waitForFunction(() => __game.G.mode === 'race');
+  for (const [beta, sign] of [
+    [20, 1],
+    [-20, -1],
+  ]) {
+    await page.evaluate(b => {
+      window.__lage = { beta: b, gamma: -60 };
+    }, beta);
+    await page.waitForTimeout(100);
+    const s = await page.evaluate(() => {
+      __game.step(1 / 60);
+      return IN.steer;
+    });
+    assert.ok(s * sign > 0.3, `Neigung ${beta} ergibt ${s}`);
+  }
+  await page.close();
+}
+
+async function offline() {
+  const page = await open(844, 390, {});
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+  });
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await page.reload();
+  assert.ok(await page.evaluate(() => !!__game.world));
+  await page.close();
+}
+
+try {
+  await Promise.all([
+    ...[
+      [844, 340, 47],
+      [667, 300, 0],
+      [390, 664, 0],
+      [1024, 700, 0],
+    ].map(buttons),
+    tilt(),
+  ]);
+  await offline();
+  console.log('Alles in Ordnung');
+} finally {
+  await browser.close();
+  server.close();
+}
