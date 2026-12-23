@@ -70,6 +70,42 @@ const TUNES = {
       mel: 'B4:2 D5:2 F#5:4 D5:4 F#5:4|G5:6 F#5:2 D5:8|A4:2 D5:2 F#5:4 D5:4 A5:4|E5:12 r:4|B4:2 D5:2 F#5:4 B5:8|G5:3 A5:3 G5:2 D5:8|E5:4 G5:4 B5:4 G5:4|A5:8 C#6:8',
     },
   },
+  /* Küstenstraße: luftiger Surf-Rock in Dur */
+  s3: {
+    bpm: 152,
+    drums: 'rock',
+    gtr: 'X-xxX-xxX-xxX-xx',
+    bass: '1.5.8.5.1.5.8.7.',
+    lead: 1,
+    form: ['I', 'A', 'B', 'A', 'B'],
+    I: { ch: 'G C D D' },
+    A: {
+      ch: 'G G C D G Em C D',
+      mel: 'B4:2 D5:2 G5:4 F#5:2 E5:2 D5:4|E5:2 D5:2 B4:4 D5:8|C5:2 E5:2 G5:4 A5:2 G5:2 E5:4|F#5:4 A5:4 D5:8|B4:2 D5:2 G5:4 B5:4 A5:2 G5:2|G5:4 E5:4 B4:8|C5:4 E5:4 G5:4 E5:4|D5:4 F#5:4 A5:8',
+    },
+    B: {
+      ch: 'C D Bm Em C D G G',
+      mel: 'E5:6 G5:2 E5:8|F#5:6 A5:2 F#5:8|D5:4 F#5:4 B5:6 A5:2|G5:4 F#5:2 E5:2 B4:8|E5:3 G5:3 E5:2 C5:8|D5:3 F#5:3 A5:2 D5:8|G5:4 B5:4 D6:4 B5:4|G5:12 r:4',
+    },
+  },
+  /* Polarnacht: kühles Moll-Finale */
+  s4: {
+    bpm: 160,
+    drums: 'drive',
+    gtr: 'X-xxxxX-xxxxX-xx',
+    bass: '1.111.8.1.111.8.',
+    lead: 1,
+    form: ['I', 'A', 'B', 'A', 'B'],
+    I: { ch: 'Em C D B' },
+    A: {
+      ch: 'Em Em C D Em G Am B',
+      mel: 'E5:4 G5:2 B5:2 A5:4 G5:4|F#5:4 G5:2 F#5:2 E5:8|G5:4 E5:2 C5:2 E5:4 G5:4|A5:4 F#5:2 D5:2 A5:8|B5:4 A5:2 G5:2 E5:8|D5:4 G5:4 B5:8|C6:4 B5:2 A5:2 E5:4 A5:4|B5:4 F#5:4 D#5:8',
+    },
+    B: {
+      ch: 'C D Em Em C D B B',
+      mel: 'G5:6 E5:2 C5:8|A5:6 F#5:2 D5:8|B5:3 G5:3 E5:2 G5:4 B5:4|E6:4 D6:4 B5:8|C6:4 G5:4 E5:4 G5:4|D6:4 A5:4 F#5:4 A5:4|B5:6 D#5:2 F#5:4 B5:4|D#6:4 B5:4 F#5:8',
+    },
+  },
 };
 const DRUMS = {
   groove: { k: 'x.....x.x..x....', s: '....x.......x..x', h: 'x.x.x.x.x.x.x.x.' },

@@ -130,9 +130,9 @@ async function tilt() {
 async function sound() {
   const page = await open(844, 390, { lenk: 'tasten', copilot: 0 });
   await page.getByRole('button', { name: 'Meisterschaft' }).tap();
-  for (const stage of [0, 1, 2]) {
+  for (const stage of [0, 1, 2, 3, 4]) {
     await page.evaluate(s => __game.begin(s, 'cup', 15), stage);
-    await page.waitForFunction(s => MUS.playing === 's' + s, stage, { polling: 100 });
+    await page.waitForFunction(s => MUS.playing === STAGES[s].tune, stage, { polling: 100 });
   }
   const level = await page.evaluate(async () => {
     const ear = SND.ctx.createAnalyser(),
@@ -146,6 +146,35 @@ async function sound() {
   });
   assert.equal(level[0], 'running');
   assert.ok(level[1] > 0.02, `Pegel ${level[1]}`);
+  await page.close();
+}
+
+/* Jede Etappe vom Start bis ins Ziel: Restkilometer sinken, alle Checkpoints zählen, Bestzeit wird gespeichert */
+async function stages() {
+  const page = await open(844, 390, { lenk: 'tasten', copilot: 0 });
+  const runs = await page.evaluate(() => {
+    window.__auto = 1;
+    return STAGES.map((st, i) => {
+      __game.begin(i, 'time', 1);
+      let left = Infinity,
+        rising = 0;
+      for (let n = 0; n < 120 * 200 && !G.over; n++) {
+        __game.tick(1 / 120);
+        if (n % 1200 === 0) __game.step(1 / 60); // ab und zu auch zeichnen
+        const now = world.T.goal - P.s;
+        if (now > left + 5) rising++;
+        left = Math.min(left, now);
+      }
+      return { id: st.id, over: G.over, cp: G.cp, cps: world.T.cps.length, rising, best: store.get('zeiten', {})[st.id] };
+    });
+  });
+  assert.equal(runs.length, 5);
+  for (const r of runs) {
+    assert.equal(r.over, 1, `${r.id} nicht im Ziel`);
+    assert.equal(r.cp, r.cps, r.id);
+    assert.equal(r.rising, 0, r.id);
+    assert.ok(r.best > 40, `${r.id} ohne Bestzeit`);
+  }
   await page.close();
 }
 
@@ -197,6 +226,7 @@ try {
     ].map(buttons),
     tilt(),
     sound(),
+    stages(),
   ]);
   await offline();
   await update(false);

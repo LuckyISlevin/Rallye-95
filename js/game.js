@@ -15,7 +15,7 @@ function newCar(T, dist, lat, spec) {
     vy: 0,
     yaw: 0,
     i: p.i,
-    s: mod(dist, T.L),
+    s: dist,
     dist,
     lat,
     air: false,
@@ -100,8 +100,9 @@ function stepCar(T, c, inp, dt) {
     }
     L = locate(T, c.x, c.z, L.i);
   }
-  c.dist += wrapS(T, L.s - c.s);
-  c.s = L.s;
+  /* Strecke endet an beiden Seiten: dort anhalten statt ins Leere fahren */
+  if ((L.s < 3 && c.v < 0) || (L.s > T.L - 6 && c.v > 0)) c.vx = c.vz = 0;
+  c.dist = c.s = L.s;
   c.i = L.i;
   c.lat = L.lat;
   c.surf = L.surf;
@@ -136,10 +137,6 @@ function stepCar(T, c, inp, dt) {
   else c.stuck = 0;
   if (c.stuck > 1.6 || Math.abs(L.lat) > LIM + 8) reset(T, c);
 }
-const wrapS = (T, d) => {
-  d = mod(d, T.L);
-  return d > T.L / 2 ? d - T.L : d;
-};
 function reset(T, c) {
   const p = at(T, c.s, 0);
   c.x = p.x;
@@ -183,11 +180,7 @@ function startRace(si, kind, startPos) {
     start: startPos,
     t: -4.2,
     paused: false,
-    lap: 1,
-    laps: STAGES[si].laps,
-    cp: 1,
-    lapT: 0,
-    best: 0,
+    cp: 0,
     over: 0,
     beep: 4,
     pos: startPos,
@@ -195,13 +188,14 @@ function startRace(si, kind, startPos) {
     wrong: 0,
     demo: false,
   });
-  P = newCar(T, -26, 2, CARS[OPT.car]);
-  G.tl = T.refHalf[0] * lv.time + 8;
-  const n = kind === 'cup' ? Math.min(startPos - 1, si === 2 ? 7 : 5) : 0;
+  P = newCar(T, T.start - 26, 2, CARS[OPT.car]);
+  G.old = store.get('zeiten', {})[STAGES[si].id];
+  G.tl = T.ref[0] * lv.time + 8;
+  const n = kind === 'cup' ? Math.min(startPos - 1, [4, 3, 3, 3, 6][si]) : 0;
   rivals = [];
   for (let i = 0; i < n; i++)
     rivals.push({
-      dist: -26 + 9 + i * (i ? 17 : 0) + i * i * 5,
+      dist: T.start - 17 + i * (n > 4 ? 32 : 40) + i * i * 4,
       lat: i % 2 ? 2 : -2,
       lt: i % 2 ? 2 : -2,
       v: 0,
@@ -219,7 +213,7 @@ function startRace(si, kind, startPos) {
   cam.init = true;
   show(null);
   audioInit();
-  music('s' + si);
+  music(STAGES[si].tune);
   IN.zero = 0;
   if (tiltOn()) {
     const a = tiltAngle();
@@ -234,7 +228,7 @@ function menuScene() {
   G.paused = false;
   G.t = 0;
   driveSound(null);
-  P = newCar(world.T, world.T.L * 0.06, 0, CARS[OPT.car]);
+  P = newCar(world.T, world.T.start + 25, 0, CARS[OPT.car]);
   P.vx = Math.sin(P.h) * 25;
   P.vz = Math.cos(P.h) * 25;
   rivals = [];
@@ -250,7 +244,7 @@ function moveRivals(T, dt) {
       go = G.t > 0 || G.over,
       gap = r.dist - P.dist,
       near = Math.abs(gap) < 14;
-    let v = go ? p.v * r.pace : 0;
+    let v = go ? Math.min(p.v * r.pace, Math.max(0, T.L - 25 - r.dist) * 0.5) : 0;
     if (gap > 130) v *= 0.93;
     if (gap < -60) v *= 1.04;
     if (!near && Math.random() < dt * 0.25) r.lt = (Math.random() - 0.5) * 6;
@@ -297,7 +291,7 @@ function moveRivals(T, dt) {
     const ahead = r.dist > P.dist;
     if (r.ahead && !ahead && !G.over && G.t > 1) {
       SFX.pass();
-      say2('Überholt!', '#9be36b', 1, 2);
+      say2('Überholt!', '#9be36b', 1, 1);
     }
     if (!r.ahead && ahead && !G.over && G.t > 1) SFX.lost();
     r.ahead = ahead;
@@ -306,6 +300,7 @@ function moveRivals(T, dt) {
 function tick(dt) {
   const T = world.T;
   G.t += dt;
+  if (G.mode === 'menu' && P.s > T.goal) menuScene();
   const run = G.mode === 'race' && !G.over && !G.demo;
   if (G.mode === 'race') {
     if (G.t < 0) {
@@ -328,8 +323,8 @@ function tick(dt) {
           ? window.__auto(autopilot, T, P)
           : autopilot(T, P)
         : IN
-    : G.over === 2
-      ? { steer: 0, gas: 0, brake: P.v > 1 ? 1 : 0 }
+    : G.over
+      ? { ...autopilot(T, P), gas: 0, brake: P.v > 1 && (G.over === 2 || P.s > T.goal + 70) ? 1 : 0 }
       : autopilot(T, P);
   if (G.mode === 'race' && G.t < 0) {
     P.vx = P.vz = 0;
@@ -393,7 +388,6 @@ function tick(dt) {
   cam.sh *= 1 - dt * 6;
   if (!run || G.t < 0) return;
   /* Zeit, Checkpoints, Position */
-  G.lapT += dt;
   G.total += dt;
   if (G.kind === 'cup') {
     const o = Math.ceil(G.tl);
@@ -405,28 +399,22 @@ function tick(dt) {
     }
   }
   G.pos = G.start - rivals.length + rivals.filter(r => r.ahead).length;
-  if (P.dist >= (G.cp * T.L) / 2) {
-    const lap = G.cp % 2 === 0;
+  if (P.s >= T.goal) return finish(true);
+  if (P.s >= T.cps[G.cp]) {
     G.cp++;
-    if (lap) {
-      if (!G.best || G.lapT < G.best) G.best = G.lapT;
-      G.lapT = 0;
-      G.lap++;
-      if (G.lap > G.laps) return finish(true);
-      if (G.lap === G.laps) musicHurry();
-      say2(G.lap === G.laps ? 'Letzte Runde' : 'Runde ' + G.lap, '#ffe27a', 2, 2);
-    }
+    const last = G.cp === T.cps.length;
     if (G.kind === 'cup') {
-      G.tl += T.refHalf[lap ? 0 : 1] * LEVEL[OPT.level].time;
-      if (!lap) say2('Zeit verlängert!', '#ffe27a', 2, 2);
+      G.tl += T.ref[G.cp] * LEVEL[OPT.level].time;
       G.ext = 2;
     }
-    lap ? SFX.lap() : SFX.check();
+    say2(last ? 'Letzter Abschnitt' : G.kind === 'cup' ? 'Zeit verlängert' : 'Checkpoint', '#ffe27a', 2, 2);
+    if (last) musicHurry();
+    SFX[last ? 'lap' : 'check']();
   }
   G.ext = Math.max(0, (G.ext || 0) - dt);
   for (let k = 0; k < T.notes.length; k++) {
     const n = T.notes[k],
-      d = mod(n.i * T.ds - P.s, T.L);
+      d = n.i * T.ds - P.s;
     if (k !== G.nl && d < 24 + P.v * 1.5 && d > 5) {
       G.nl = k;
       note = { n, d: 2.8 };
@@ -437,8 +425,7 @@ function tick(dt) {
 }
 /* Zustand des Autos für die Fahrgeräusche */
 function soundState(dt) {
-  const T = world.T,
-    run = G.t >= 0,
+  const run = G.t >= 0,
     v = Math.abs(P.v);
   /* Hochschalten erst oberhalb, Zurückschalten erst deutlich unterhalb der Schwelle, sonst flattert das Getriebe */
   let g = G.gear || 1;
@@ -454,7 +441,7 @@ function soundState(dt) {
   const d = near ? Math.hypot(near.x - P.x, near.z - P.z) : 99,
     side = near ? (-(near.x - P.x) * Math.cos(P.h) + (near.z - P.z) * Math.sin(P.h)) / Math.max(d, 4) : 0;
   let crowd = 0;
-  for (const s of world.crowd) crowd = Math.max(crowd, 1 - Math.abs(wrapS(T, s - P.s)) / 45);
+  for (const s of world.crowd) crowd = Math.max(crowd, 1 - Math.abs(s - P.s) / 45);
   return {
     dt,
     gear: g,
@@ -485,13 +472,13 @@ function finish(ok) {
   if (ok) {
     SFX.win();
     say2('Ziel!', '#9be36b', 2.4, 5);
-    const b = store.get('best', {}),
-      k = s + '',
+    const b = store.get('zeiten', {}),
+      k = STAGES[s].id,
       old = b[k];
     G.rec = !old || G.total < old;
     if (G.rec) {
       b[k] = G.total;
-      store.set('best', b);
+      store.set('zeiten', b);
     }
     if (G.kind === 'cup') G.cup[s] = { pos: G.pos, t: G.total };
   } else {
@@ -507,14 +494,7 @@ function dust(c, n) {
   const a = STAGES[world.si],
     off = Math.abs(c.lat) > HW,
     k = world.T.surf[c.i],
-    col =
-      k === 'asphalt' && !off
-        ? [0.86, 0.86, 0.9]
-        : k === 'matsch'
-          ? [0.42, 0.32, 0.24]
-          : a.density > 1.1
-            ? [0.68, 0.6, 0.48]
-            : [0.93, 0.76, 0.52],
+    col = k === 'asphalt' && !off ? [0.86, 0.86, 0.9] : k === 'matsch' ? [0.42, 0.32, 0.24] : a.dust,
     fx = Math.sin(c.h),
     fz = Math.cos(c.h);
   for (let i = 0; i < n; i++) {
@@ -563,6 +543,18 @@ function assets() {
     }),
     true,
     true,
+  );
+  TEX.water = [0, 1].map(q =>
+    texture(
+      noiseTex(64, (i, j) => {
+        const w =
+          Math.sin((i + q * 5) * 0.39 + Math.sin((j * TAU) / 32 + q) * 2.2) +
+          Math.sin(((j + q * 9) * TAU) / 16 + Math.sin((i * TAU) / 64) * 2);
+        return w > 1.55 ? [196, 236, 240] : w > 0.7 ? [66, 158, 196] : w > -0.8 ? [44, 132, 180] : [34, 112, 164];
+      }),
+      true,
+      true,
+    ),
   );
 }
 function drawCar(m, tex, c, steer) {
@@ -677,9 +669,12 @@ function render(dt) {
   gl.uniformMatrix4fv(U.V, false, mul(persp(fov, asp, 0.35, 520), V));
   gl.uniform4f(U.F, ...world.fog, 1);
   gl.uniform2f(U.G, ...world.fogR);
-  draw(world.ground, TEX.ground);
-  for (const k in world.roads) draw(world.roads[k], k === 'skirt' ? TEX.ground : roadT[k + world.dark]);
-  draw(world.props, TEX.atlas);
+  for (const t of world.tiles) {
+    const dx = t.x - ex,
+      dz = t.z - ez;
+    if (Math.hypot(dx, dz) > world.fogR[1] + 65 || dx * F[0] + dz * F[2] < -66) continue;
+    for (const [m, k] of t.parts) draw(m, layerTex(k));
+  }
   if (!(OPT.cam && race && G.t > -3)) drawCar(carM[CARS.indexOf(P.spec)], carT[CARS.indexOf(P.spec)], P, P.steer);
   for (const r of rivals)
     if (Math.abs(r.dist - P.dist) < 260 && r.x != null && Math.hypot(r.x - ex, r.z - ez) > 3.4)
@@ -775,24 +770,10 @@ function drawHud() {
     textO(c, fmt(G.total), W / 2, 16, 2, '#fff', 0.5);
   }
   const rx = sr - 34;
-  textO(c, 'Runde ' + Math.min(G.lap, G.laps) + '/' + G.laps, rx, 8, 1, '#ffe27a', 1);
-  textO(c, fmt(G.lapT), rx, 18, 2, '#fff', 1);
-  if (G.best) textO(c, 'Best ' + fmt(G.best), rx, 36, 1, '#9be36b', 1);
-  /* Streckenkarte */
-  const mx = Math.min(...T.x),
-    Mx = Math.max(...T.x),
-    mz = Math.min(...T.z),
-    Mz = Math.max(...T.z),
-    sc = Math.min(52 / (Mx - mx), 40 / (Mz - mz)),
-    X = x => sl + (Mx - x) * sc,
-    Z = z => 50 + (Mz - z) * sc;
-  for (const [col, w] of [
-    ['#1b1420', 3],
-    ['#fff', 1],
-  ])
-    for (let i = 0; i < T.N; i += 2) R(col, X(T.x[i]) - (w > 1 ? 1 : 0), Z(T.z[i]) - (w > 1 ? 1 : 0), w, w);
-  for (const r of rivals) if (r.x != null) R('#ffe27a', X(r.x) - 1, Z(r.z) - 1, 3, 3);
-  R('#e2482d', X(P.x) - 2, Z(P.z) - 2, 4, 4);
+  textO(c, G.kind === 'cup' ? `Etappe ${G.stage + 1}/${STAGES.length}` : STAGES[G.stage].name, rx, 8, 1, '#ffe27a', 1);
+  if (G.kind === 'cup') textO(c, fmt(G.total), rx, 18, 2, '#fff', 1);
+  else if (G.old) textO(c, 'Best ' + fmt(G.old), rx, 18, 1, '#9be36b', 1);
+  roadMap(c, sl, G.kind === 'cup' ? 44 : 8);
   /* Pedale */
   const pw = 34,
     t = OPT.lenk === 'tasten' || !IN.up;
@@ -827,50 +808,167 @@ function drawHud() {
     R('#1b1420', cx - 31, ty - 10, 62, 3);
     R('#fff', cx + IN.steer * 28 - 2, ty - 11, 5, 5);
   }
+  /* Kurvenansage klein oben rechts, die Fahrbahn bleibt frei */
   if (note && !G.over) {
     const n = note.n,
-      y = 46,
-      bx = W / 2;
-    R('#1b1420', bx - 17, y - 2, 34, 34);
-    R(n.c === 4 ? '#f3c13a' : n.c === 3 ? '#e2482d' : n.c === 2 ? '#ff8a3c' : '#3a9b62', bx - 15, y, 30, 30);
-    arrow(c, bx, y + 15, n.dir, n.c);
-    textO(c, n.txt, bx, y + 37, 1, '#fff', 0.5);
+      x = sr - 20,
+      y = 38;
+    R('#1b1420', x - 1, y - 1, 22, 22);
+    R(['#3a9b62', '#3a9b62', '#ff8a3c', '#e2482d', '#f3c13a', '#3e8fd6'][n.c], x, y, 20, 20);
+    arrow(c, x, y, n.dir, n.c);
+    textO(c, n.short, x - 5, y + 7, 1, '#fff', 1);
   }
   if (G.t < 0) {
     const n = Math.ceil(-G.t);
     if (n <= 3) textO(c, n, W / 2, H / 2 - 28, 8, '#ffe27a', 0.5);
     else {
-      textO(c, STAGES[G.stage].name, W / 2, H / 2 - 30, 4, '#ffe27a', 0.5);
+      textO(c, STAGES[G.stage].name, W / 2, H / 2 - 30, textW(STAGES[G.stage].name, 4) < W - 20 ? 4 : 3, '#ffe27a', 0.5);
       textO(c, STAGES[G.stage].info, W / 2, H / 2 + 4, 1, '#fff', 0.5);
     }
   } else if (G.wrong > 1) textO(c, 'Falsche Richtung', W / 2, H / 2 - 10, 2, G.t % 0.6 < 0.3 ? '#ff6b4a' : '#fff', 0.5);
-  else if (msg) textO(c, msg.t, W / 2, H / 2 - 22, msg.k, msg.col, 0.5);
+  else if (msg) textO(c, msg.t, W / 2, msg.k > 2 ? H / 2 - 22 : 48, msg.k, msg.col, 0.5);
 }
-/* Kurvenpfeil: je schärfer, desto stärker gebogen */
-function arrow(c, x, y, d, k) {
+/* Kartenausschnitt in Fahrtrichtung: das Auto steht unten, darüber die nächsten gut 200 Meter */
+function roadMap(c, x, y) {
+  const T = world.T,
+    w = 50,
+    h = 56,
+    k = 0.23,
+    cx = x + w / 2,
+    cy = y + h - 9,
+    a = P.th ?? P.h;
+  /* gedämpft mitdrehen, sonst zappelt die Karte in Wechselkurven */
+  roadMap.h = roadMap.run === G.run ? roadMap.h + wrapA(a - roadMap.h) * 0.08 : a;
+  roadMap.run = G.run;
+  const sh = Math.sin(roadMap.h),
+    ch = Math.cos(roadMap.h),
+    put = (px, pz, s, col) => {
+      const dx = px - P.x,
+        dz = pz - P.z;
+      c.fillStyle = col;
+      c.fillRect(Math.round(cx - (dx * ch - dz * sh) * k - s / 2), Math.round(cy - (dx * sh + dz * ch) * k - s / 2), s, s);
+    };
+  c.save();
+  c.globalAlpha = 0.55;
+  c.fillStyle = '#1b1420';
+  c.fillRect(x, y, w, h);
+  c.globalAlpha = 1;
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  const s0 = Math.max(0, P.s - 60),
+    s1 = Math.min(T.L, P.s + 280);
+  for (const [size, col] of [
+    [6, '#1b1420'],
+    [4, '#fff'],
+  ])
+    for (let s = s0; s < s1; s += 4) {
+      const p = at(T, s);
+      put(p.x, p.z, size, col);
+    }
+  for (const s of [T.start, ...T.cps, T.goal])
+    if (s > s0 && s < s1)
+      for (let l = -10; l <= 10; l += 4) {
+        const p = at(T, s, l);
+        put(p.x, p.z, 2, s === T.goal ? '#e2482d' : '#f3a01a');
+      }
+  for (const r of rivals) if (r.x != null) put(r.x, r.z, 3, '#3e7bd6');
+  put(P.x, P.z, 5, '#1b1420');
+  put(P.x, P.z, 3, '#e2482d');
+  c.restore();
+  const km = Math.max(0, T.goal - P.s) / 1000;
+  textO(c, km.toFixed(2).replace('.', ',') + ' km', x + w / 2, y + h + 4, 1, km < 0.5 ? '#9be36b' : '#fff', 0.5);
+}
+/* Symbole der Ansage als 20x20-Pixelbild: Pfeil je schärfer desto stärker gebogen, Sprungkuppe, Eiskristall */
+const ICONS = [
+  [
+    '..........##',
+    '.........###',
+    '........####',
+    '..........##',
+    '.........##.',
+    '........##..',
+    '.......##...',
+    '.......##...',
+    '.......##...',
+    '.......##...',
+    '.......##...',
+    '.......##...',
+  ],
+  [
+    '.........#..',
+    '.........##.',
+    '....#######.',
+    '...########.',
+    '..###....##.',
+    '..##.....#..',
+    '..##........',
+    '..##........',
+    '..##........',
+    '..##........',
+    '..##........',
+    '..##........',
+  ],
+  [
+    '............',
+    '........#...',
+    '........##..',
+    '.#########..',
+    '.##########.',
+    '.#########..',
+    '.##.....##..',
+    '.##.....#...',
+    '.##.........',
+    '.##.........',
+    '.##.........',
+    '.##.........',
+  ],
+  [
+    '...#####....',
+    '..#######...',
+    '.###...###..',
+    '.##.....##..',
+    '.##.....##..',
+    '.##.....##..',
+    '.##.....##..',
+    '.##...######',
+    '.##....####.',
+    '.##.....##..',
+    '.##.........',
+    '.##.........',
+  ],
+  [
+    '............',
+    '............',
+    '......##....',
+    '.....####...',
+    '....######..',
+    '......##....',
+    '............',
+    '....####....',
+    '..########..',
+    '.####..####.',
+    '###......###',
+    '............',
+  ],
+  [
+    '.....##.....',
+    '..#..##..#..',
+    '...#.##.#...',
+    '.#..####..#.',
+    '..##.##.##..',
+    '############',
+    '############',
+    '..##.##.##..',
+    '.#..####..#.',
+    '...#.##.#...',
+    '..#..##..#..',
+    '.....##.....',
+  ],
+];
+function arrow(c, x, y, dir, k) {
   c.fillStyle = '#fff';
-  const pts = [];
-  if (k === 4) {
-    for (let i = 0; i <= 20; i++) pts.push([-10 + i, 6 - Math.sin((i / 20) * Math.PI) * 11]);
-  } else {
-    const a = [0.6, 1.1, 1.6, 2.9][k];
-    let px = k === 3 ? -5 : -3 - a,
-      py = 10,
-      h = 0;
-    for (let i = 0; i < 24; i++) {
-      pts.push([px, py]);
-      if (i > 5) h += a / 18;
-      px += Math.sin(h) * 0.95;
-      py -= Math.cos(h) * 0.95;
-    }
-  }
-  const s = d || 1;
-  for (const [a, b] of pts) c.fillRect(Math.round(x + a * s) - 1, Math.round(y + b) - 1, 3, 3);
-  const [e, f] = [pts.at(-1), pts.at(-4)],
-    h = Math.atan2(e[0] - f[0], f[1] - e[1]);
-  for (let i = 0; i < 6; i++)
-    for (const q of [-1, 1]) {
-      const g = h + q * 2.45;
-      c.fillRect(Math.round(x + (e[0] + Math.sin(g) * i) * s) - 1, Math.round(y + e[1] - Math.cos(g) * i) - 1, 2, 2);
-    }
+  ICONS[k].forEach((row, j) =>
+    [...row].forEach((q, i) => q === '#' && c.fillRect(x + 4 + (dir < 0 ? 11 - i : i), y + 4 + j, 1, 1)),
+  );
 }

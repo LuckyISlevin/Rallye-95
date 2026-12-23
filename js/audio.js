@@ -20,9 +20,9 @@ delete OPT.musik; /* früher nur an/aus */
 let wish = OPT.lenk;
 const saveOpt = () => store.set('opt', { ...OPT, lenk: wish });
 const LEVEL = [
-  { time: 2, pace: 0.82 },
-  { time: 1.62, pace: 0.89 },
-  { time: 1.36, pace: 0.97 },
+  { time: 1.9, pace: 0.82 },
+  { time: 1.52, pace: 0.89 },
+  { time: 1.26, pace: 0.97 },
 ];
 const VOL = [0, 0.45, 1, 1.7];
 
@@ -319,7 +319,7 @@ function driveSound(s) {
   const sl = clamp((slip - 1.2) / 8, 0, 1),
     sp = clamp(speed / 50, 0, 1),
     hard = surf === 'asphalt',
-    mud = surf === 'matsch',
+    mud = surf === 'matsch' || surf === 'schnee' || surf === 'eis' /* dumpf, ohne Steinschlag */,
     loose = surf && !hard;
   set(SND.ground.f, mud ? 380 + sp * 300 : 620 + sp * 900);
   set(SND.ground.g, loose ? sp * 0.17 + sl * 0.28 : hard ? sp * 0.035 : 0);
@@ -400,7 +400,7 @@ function musicPlay() {
   MUS.src?.s.playbackRate.setValueAtTime(MUS.rate, c.currentTime);
   setVolume();
 }
-/* Letzte Runde: Musik zieht leicht an */
+/* Letzter Abschnitt: Musik zieht leicht an */
 function musicHurry() {
   MUS.rate = 1.06;
   musicPlay();

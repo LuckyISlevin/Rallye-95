@@ -25,11 +25,11 @@ Kurz anbremsen und einlenken löst den Drift aus.
 |---|---|
 | `js/version.js` | Versionsnummer |
 | `js/base.js` | Helfer, Speicher, Pixelfont |
-| `js/stages.js` | Etappen: Streckenpunkte, Untergrund, Sprünge, Farben, Bewuchs |
+| `js/stages.js` | Etappen: Streckenverlauf als Kurzschrift (oben in der Datei erklärt), Farben, Bewuchs |
 | `js/track.js` | Streckenberechnung, Richttempo, Ansagen des Copiloten |
 | `js/gfx.js` | WebGL, Texturen, Autos, Landschaft |
 | `js/audio.js` | Einstellungen, Schwierigkeit, Fahrgeräusche, Effekte, Musikwiedergabe, Sprachausgabe |
-| `js/music.js` | Die vier Musikstücke als Noten und ihr Synthesizer, läuft als Web Worker |
+| `js/music.js` | Die sechs Musikstücke als Noten und ihr Synthesizer, läuft als Web Worker |
 | `js/input.js` | Neigungssensor, Touchflächen, Tastatur, Gamepad, Ansicht |
 | `js/game.js` | Fahrphysik, Gegner, Rennablauf, Zeichnen, HUD |
 | `js/update.js` | Versionsprüfung und Update |
@@ -48,4 +48,4 @@ Alle Klänge entstehen im Code, es gibt keine Audiodateien. Lautstärke von Musi
 
 ## Test
 
-`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton, Update und Offline-Betrieb.
+`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton, alle Etappen, Update und Offline-Betrieb.

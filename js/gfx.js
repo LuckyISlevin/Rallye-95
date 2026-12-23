@@ -148,9 +148,13 @@ function noiseTex(n, fn) {
 }
 function roadTex(kind, dark) {
   const R = rng(kind.length * 7 + 3),
-    base = { schotter: dark ? [146, 122, 92] : [214, 172, 116], asphalt: [92, 92, 104], matsch: [104, 78, 54], rand: [0, 0, 0] }[
-      kind
-    ];
+    base = {
+      schotter: dark ? [146, 122, 92] : [214, 172, 116],
+      asphalt: [92, 92, 104],
+      matsch: [104, 78, 54],
+      schnee: [206, 217, 242],
+      eis: [142, 186, 222],
+    }[kind];
   return noiseTex(64, (i, j) => {
     let l = 1 + (R() - 0.5) * (kind === 'asphalt' ? 0.1 : 0.16);
     const m = Math.abs(i - 31.5),
@@ -223,6 +227,27 @@ function makeAtlas() {
   put('tanne', 48, 84, conifer(['#4e8a4a', '#33703f', '#235636', '#183f2c']));
   put('fichte', 40, 92, conifer(['#3f7d58', '#2a6148', '#1d4a3b', '#13352e']));
   put('schneetanne', 40, 92, conifer(['#4a8064', '#2f6450', '#1f4d42', '#153833'], 1));
+  put('zypresse', 18, 72, (X, w, h) => {
+    dot(X, '#4a3324', 8, h - 6, 3, 6);
+    for (let j = 1; j < h - 4; j++) {
+      const r = Math.min(8, 1 + Math.sin(Math.min(1, j / (h * 0.62)) * 1.57) * 7) * (j > h - 14 ? (h - j) / 14 : 1);
+      for (let i = -r | 0; i <= r; i++) {
+        const v = i / 8 + (R() - 0.5) * 0.9;
+        dot(X, v < -0.35 ? '#5f8a4a' : v < 0.25 ? '#3c6a3c' : '#254a30', w / 2 + i, j);
+      }
+    }
+  });
+  put('palme', 56, 70, X => {
+    for (let j = 16; j < 70; j++) dot(X, j % 5 ? '#9a7450' : '#6f5036', (27 + Math.sin(j * 0.045) * 4) | 0, j, 4, 1);
+    for (let f = 0; f < 9; f++) {
+      const a = (f / 8) * Math.PI;
+      for (let t = 0; t < 25; t++) {
+        const px = 30 + Math.cos(a) * t,
+          py = 15 - Math.sin(a) * t * 0.55 + (t * t) / 42;
+        for (let q = 0; q < 5 - t / 7; q++) dot(X, q < 1 ? '#a8c45a' : q < 3 ? '#5f9a44' : '#35683a', px, py + q, 2, 1);
+      }
+    }
+  });
   put('birke', 48, 76, (X, w, h) => {
     for (let j = 26; j < h; j++) {
       dot(X, '#e9e6da', 22, j, 4, 1);
@@ -365,6 +390,28 @@ function makeAtlas() {
       { b: '#c99a5b', d: '#9a6f3f', e: '#1b1420' },
     ),
   );
+  put('ziege', 20, 15, X =>
+    pix(
+      X,
+      [
+        '...............h.h..',
+        '...............hh...',
+        '..............wwww..',
+        '..............wewww.',
+        '.w............www...',
+        'wwwwwwwwwwwwwwww.b..',
+        '.wwwwwwwwwwwwwww....',
+        '.wwwwwgwwwwwwww.....',
+        '.wwwwggwwwwwwww.....',
+        '.wwwwwwwwwwwwg......',
+        '.ww.ww....ww.w......',
+        '.g..g.....g..g......',
+        '.g..g.....g..g......',
+        '.g..g.....g..g......',
+      ],
+      { w: '#ece4d2', g: '#a89880', h: '#6f5a44', e: '#1b1420', b: '#c9b89a' },
+    ),
+  );
   for (const [n, d] of [
     ['pfeilR', 1],
     ['pfeilL', -1],
@@ -398,7 +445,8 @@ function makeAtlas() {
         }
       text(X, s, 64, 5, 1, fg, 0.5, null);
     });
-  banner('ziel', 'Start / Ziel', '#e2482d', '#fff6df');
+  banner('start', 'Start', '#e2482d', '#fff6df');
+  banner('ziel', 'Ziel', '#e2482d', '#fff6df');
   banner('check', 'Checkpoint', '#f3c13a', '#3a1d1a');
   put('post', 8, 32, X => {
     for (let j = 0; j < 8; j++) dot(X, j % 2 ? '#e2482d' : '#fff6df', 0, j * 4, 8, 4);
@@ -414,6 +462,18 @@ function makeAtlas() {
       dot(X, '#d8433a', i, 10, 10, 2);
     }
     dot(X, '#3f2618', 20, 15, 8, 9);
+  });
+  put('villa', 48, 24, X => {
+    dot(X, '#f6f0e2', 0, 0, 48, 24);
+    dot(X, '#dccfb4', 0, 20, 48, 4);
+    for (const i of [6, 20, 34])
+      for (const j of [2, 12]) {
+        if (i === 20 && j === 12) continue;
+        dot(X, '#2f7fb4', i - 2, j, 12, 7);
+        dot(X, '#3a4a5c', i + 1, j, 6, 7);
+      }
+    dot(X, '#2f7fb4', 20, 12, 8, 12);
+    dot(X, '#d85a9a', 0, 17, 5, 5);
   });
   put('dach', 32, 16, X => {
     for (let j = 0; j < 16; j++)
@@ -791,7 +851,28 @@ function skyTex(st) {
     x.fillStyle = css(t < 0.55 ? mix(a, b, t / 0.55) : mix(b, d, Math.min(1, (t - 0.55) / 0.42)));
     x.fillRect(0, j, W, 1);
   }
-  for (let n = 0; n < 15; n++) {
+  if (st.night) {
+    for (let n = 0; n < 170; n++) {
+      x.fillStyle = R() < 0.3 ? '#ffffff' : '#8f9fd8';
+      x.fillRect((R() * W) | 0, (R() * 78) | 0, 1, 1);
+    }
+    /* Nordlicht: zwei Vorhänge, unten hell und nach oben ausgefranst */
+    for (const [o, y0, c1, c2] of [
+      [0, 64, '#37b58c', '#23706f'],
+      [3, 50, '#4aa59c', '#4c3c8c'],
+    ])
+      for (let i = 0; i < W; i++) {
+        const w = per(i, 2, o + 1) * 5,
+          len = 12 + Math.abs(per(i, 9, o)) * 9;
+        if (per(i, 1, o + 2) < -0.5) continue;
+        for (let j = 0; j < len; j++) {
+          if ((i + j * 2) % 4 < (j / len) * 4) continue;
+          x.fillStyle = j < len * 0.4 ? c1 : c2;
+          x.fillRect(i, (y0 + w - j) | 0, 1, 1);
+        }
+      }
+  }
+  for (let n = 0; n < (st.night ? 0 : 15); n++) {
     const cx = R() * W,
       cy = 12 + R() * 58,
       s = 0.5 + cy / 70;
@@ -812,7 +893,9 @@ function skyTex(st) {
     for (let i = 0; i < W; i++) {
       const step = st.mesa && !l ? 4 : 1,
         hh = l
-          ? 9 + per(i, 3, 2.1) * 3
+          ? st.sea
+            ? 3
+            : 9 + per(i, 3, 2.1) * 3
           : st.snow
             ? 28 + per(i, 5, 1.3) * 9 + Math.abs(per(i, 11, 3)) * 5
             : 17 + per(i, 2, 1.3) * 6,
@@ -821,9 +904,13 @@ function skyTex(st) {
         const sn = st.snow && !l && j - y < 9 + per(i, 17, 1) * 4;
         x.fillStyle = sn
           ? per(i + 3, 5, 1.3) > per(i, 5, 1.3)
-            ? '#f4f6fc'
-            : '#c4d0ea'
-          : css(mix(C, hex(st.fog), clamp((j - 84) / 30, 0, 1) * 0.8));
+            ? st.night
+              ? '#8c9bd0'
+              : '#f4f6fc'
+            : st.night
+              ? '#6c7ab4'
+              : '#c4d0ea'
+          : css(mix(C, hex(st.fog), st.sea && l ? 0.15 : clamp((j - 84) / 30, 0, 1) * 0.8));
         x.fillRect(i, j, 1, 1);
       }
     }
@@ -838,7 +925,7 @@ const roadT = {},
 function buildWorld(si) {
   if (world && world.si === si) return world;
   if (world) {
-    for (const m of [world.ground, world.props, ...Object.values(world.roads)]) gl.deleteBuffer(m.b);
+    for (const t of world.tiles) for (const [m] of t.parts) gl.deleteBuffer(m.b);
     gl.deleteTexture(world.sky);
   }
   const st = STAGES[si],
@@ -853,37 +940,70 @@ function buildWorld(si) {
     nz = Math.ceil((Math.max(...T.z) + pad - z0) / C);
   const Hh = new Float32Array((nx + 1) * (nz + 1)),
     Dd = new Float32Array(Hh.length);
-  const X2 = [],
-    Z2 = [],
-    Y2 = [];
+  /* Streckenpunkte in Kacheln, damit jeder Geländepunkt nur seine Umgebung prüft */
+  const B = 60,
+    near = new Map();
   for (let i = 0; i < N; i += 2) {
-    X2.push(T.x[i]);
-    Z2.push(T.z[i]);
-    Y2.push(T.y[i]);
+    const k = Math.floor(T.x[i] / B) + ',' + Math.floor(T.z[i] / B);
+    if (!near.has(k)) near.set(k, []);
+    near.get(k).push(i);
   }
+  const around = (x, z, r) => {
+    const out = [],
+      a = Math.floor(x / B),
+      b = Math.floor(z / B);
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) out.push(...(near.get(a + i + ',' + (b + j)) || []));
+    return out;
+  };
+  let cell = null,
+    pts = [];
   for (let j = 0; j <= nz; j++)
     for (let i = 0; i <= nx; i++) {
       const x = x0 + i * C,
-        z = z0 + j * C;
+        z = z0 + j * C,
+        key = Math.floor(x / B) + ',' + Math.floor(z / B);
+      if (key !== cell) {
+        cell = key;
+        pts = around(x, z, 3);
+      }
       let w = 0,
         h = 0,
-        m = 1e9;
-      for (let q = 0; q < X2.length; q++) {
-        const d = (X2[q] - x) ** 2 + (Z2[q] - z) ** 2,
+        m = 1e9,
+        best = 0;
+      for (const q of pts) {
+        const d = (T.x[q] - x) ** 2 + (T.z[q] - z) ** 2,
           g = 1 / (d * d + 1);
         w += g;
-        h += g * Y2[q];
-        if (d < m) m = d;
+        h += g * T.y[q];
+        if (d < m) {
+          m = d;
+          best = q;
+        }
       }
       m = Math.sqrt(m);
-      h /= w;
+      h = w ? h / w : 0;
       const n1 = noise(x / 62 + st.seed, z / 62),
         n2 = noise(x / 19, z / 19 + 9);
       let hill = st.amp * smooth(14, 85, m) * (0.42 + n1 * 0.75) + n2 * 2.2 * smooth(10, 24, m);
       if (st.mesa) hill = lerp(hill, Math.round(hill / 9) * 9, 0.75);
-      Hh[j * (nx + 1) + i] = m < HW + 6 ? h - 1.1 : h + smooth(HW + 5, HW + 13, m) * (0.9 + n2 * 0.8) + hill;
+      let y = m < HW + 6 ? h - 1.1 : h + smooth(HW + 5, HW + 13, m) * (0.9 + n2 * 0.8) + hill;
+      /* Küste: links der Strecke fällt das Land ins Meer ab */
+      if (st.sea && m < 1e4) {
+        const left = (x - T.x[best]) * Math.cos(T.h[best]) - (z - T.z[best]) * Math.sin(T.h[best]);
+        y = lerp(y, st.sea - 5, smooth(17, 38 + n1 * 10, left));
+      }
+      Hh[j * (nx + 1) + i] = y;
       Dd[j * (nx + 1) + i] = m;
     }
+  /* Alles Sichtbare landet nach Ort sortiert in Kacheln, gezeichnet werden nur nahe Kacheln vor der Kamera */
+  const TILE = 90,
+    tiles = new Map();
+  const bin = (kind, x, z) => {
+    const k = Math.floor(x / TILE) + ',' + Math.floor(z / TILE);
+    let t = tiles.get(k);
+    if (!t) tiles.set(k, (t = { x: (Math.floor(x / TILE) + 0.5) * TILE, z: (Math.floor(z / TILE) + 0.5) * TILE, raw: {} }));
+    return (t.raw[kind] ||= []);
+  };
   const hAt = (x, z) => {
     const u = clamp((x - x0) / C, 0, nx - 0.01),
       v = clamp((z - z0) / C, 0, nz - 0.01),
@@ -895,12 +1015,27 @@ function buildWorld(si) {
   /* Boden: flach schattierte Dreiecke */
   const g1 = hex(st.ground),
     g2 = hex(st.ground2),
-    rk = hex(st.rock),
-    gv = new Float32Array(nx * nz * 6 * FL);
-  let o = 0;
+    rk = hex(st.rock);
   const sun = [0.45, 0.75, 0.48];
   for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++)
+    for (let i = 0; i < nx; i++) {
+      const at0 = j * (nx + 1) + i;
+      if (Dd[at0] > 185) continue;
+      const cx = x0 + i * C,
+        cz = z0 + j * C,
+        gv = bin('ground', cx, cz);
+      if (st.sea && Math.min(Hh[at0], Hh[at0 + 1], Hh[at0 + nx + 1], Hh[at0 + nx + 2]) < st.sea) {
+        quad(
+          bin('water', cx, cz),
+          [cx, st.sea, cz],
+          [cx + C, st.sea, cz],
+          [cx + C, st.sea, cz + C],
+          [cx, st.sea, cz + C],
+          [cx / 26, (cz + C) / 26, (cx + C) / 26, cz / 26],
+          W3,
+        );
+        if (Math.max(Hh[at0], Hh[at0 + 1], Hh[at0 + nx + 1], Hh[at0 + nx + 2]) < st.sea - 1) continue;
+      }
       for (const tri of [
         [0, 1, 2],
         [2, 1, 3],
@@ -918,24 +1053,22 @@ function buildWorld(si) {
         const li = 0.52 + 0.55 * Math.max(0, n[0] * sun[0] + n[1] * sun[1] + n[2] * sun[2]),
           steep = smooth(0.86, 0.7, n[1]),
           t = smooth(-0.4, 0.5, noise(p[0][0] / 28, p[0][2] / 28 + 40));
-        const sn = st.snow ? smooth(46, 62, p[0][1] + noise(p[0][0] / 15, p[0][2] / 15) * 5) : 0,
+        const sn = st.snow && !st.night ? smooth(46, 62, p[0][1] + noise(p[0][0] / 15, p[0][2] / 15) * 5) : 0,
           col = [0, 1, 2].map(k => lerp(lerp(lerp(g1[k], g2[k], t), rk[k], steep), 0.97, sn) * li * 1.12);
         for (const q of p) {
-          gv.set([q[0], q[1], q[2], q[0] / 9, q[2] / 9, col[0], col[1], col[2], 1, 0, 0], o);
-          o += FL;
+          vtx(gv, q[0], q[1], q[2], q[0] / 9, q[2] / 9, col);
         }
       }
+    }
   /* Straße und Bankett */
-  const rv = {},
-    skirt = [],
-    cum = [0];
   const sideP = (i, lat, y) => [T.x[i] - Math.cos(T.h[i]) * lat, T.y[i] + y, T.z[i] + Math.sin(T.h[i]) * lat],
     sk = g1.map((v, k) => lerp(v, g2[k], 0.35) * 0.98);
-  for (let i = 0; i < N; i++) {
-    const j = (i + 1) % N,
+  for (let i = 0; i < N - 1; i++) {
+    const j = i + 1,
+      skirt = bin('ground', T.x[i], T.z[i]),
       v0 = (i * T.ds) / 12,
       v1 = v0 + T.ds / 12,
-      a = (rv[T.surf[i]] ||= []);
+      a = bin(T.surf[i], T.x[i], T.z[i]);
     const sl = (T.y[j] - T.y[i]) / T.ds,
       l = clamp(1 + sl * 0.9, 0.8, 1.15),
       lc = [l, l, l];
@@ -958,11 +1091,8 @@ function buildWorld(si) {
       }
   }
   /* Objekte am Rand */
-  const pv = [],
-    far = (x, z, d) => {
-      for (let i = 0; i < N; i++) if ((T.x[i] - x) ** 2 + (T.z[i] - z) ** 2 < d * d) return false;
-      return true;
-    },
+  const pv = (x, z) => bin('atlas', x, z),
+    far = (x, z, d) => around(x, z, 1).every(i => (T.x[i] - x) ** 2 + (T.z[i] - z) ** 2 >= d * d),
     tone = () => {
       const t = 0.84 + R() * 0.26;
       return [t, t, t];
@@ -975,11 +1105,15 @@ function buildWorld(si) {
     kaktus: [2.6, 4],
     busch: [2.8, 1.6],
     fels: [4.4, 2.8],
+    schneetanne: [5, 11.5],
+    zypresse: [2.6, 9],
+    palme: [6.4, 8],
   };
   const put = (n, x, z, k, y) => {
     const [w, h] = SZ[n] || [],
-      nm = n === 'fichte' && st.snow && hAt(x, z) > 34 ? 'schneetanne' : n;
-    board(pv, x, (y ?? hAt(x, z)) - 0.15, z, w * k, h * k, SPR[nm], tone());
+      nm = n === 'fichte' && st.snow && hAt(x, z) > 30 ? 'schneetanne' : n;
+    if (st.sea && hAt(x, z) < st.sea + 0.6) return;
+    board(pv(x, z), x, (y ?? hAt(x, z)) - 0.15, z, w * k, h * k, SPR[nm], tone());
   };
   for (let i = 0; i < N; i++)
     for (const q of [-1, 1]) {
@@ -992,41 +1126,45 @@ function buildWorld(si) {
       }
     }
   const spot = (i, lat) => {
-    const p = sideP(mod(i, N), lat, 0);
-    return [p[0], T.y[mod(i, N)] + 0.1, p[2]];
+    const j = clamp(Math.round(i), 0, N - 1),
+      p = sideP(j, lat, 0);
+    return [p[0], T.y[j] + 0.1, p[2]];
   };
   const crowd = [];
   const fans = (i, q, n) => {
-    crowd.push(mod(i + n / 2, N) * T.ds);
+    crowd.push((i + n / 2) * T.ds);
     for (let k = 0; k < n; k++) {
       const p = spot(i + k, q * (LIM + 1.4 + R()));
-      board(pv, p[0], p[1] + 0.1, p[2], 5, 1.85, SPR['fans' + 'abc'[(R() * 3) | 0]], W3);
+      board(pv(p[0], p[2]), p[0], p[1] + 0.1, p[2], 5, 1.85, SPR['fans' + 'abc'[(R() * 3) | 0]], W3);
     }
   };
-  fans(N - 12, 1, 9);
-  fans(N - 10, -1, 8);
+  for (const s of [T.start, T.goal]) {
+    fans(s / T.ds - 9, 1, 13);
+    fans(s / T.ds - 7, -1, 11);
+  }
   for (const n of T.notes) {
     if (n.c === 4) {
-      const j = Math.round(mod(n.i * T.ds + 24, T.L) / T.ds);
+      const j = n.i + 6;
       fans(j, 1, 4);
       fans(j, -1, 3);
       continue;
     }
-    const len = mod(n.e - n.i, N),
+    if (n.c === 5) continue;
+    const len = n.e - n.i,
       out = -n.dir;
     if (n.c >= 1)
       for (let k = 1; k < len; k += 3) {
         const p = spot(n.i + k, out * (LIM + 0.7));
-        board(pv, ...p, 3, 2.1, SPR[n.dir > 0 ? 'pfeilR' : 'pfeilL'], W3);
+        board(pv(p[0], p[2]), ...p, 3, 2.1, SPR[n.dir > 0 ? 'pfeilR' : 'pfeilL'], W3);
       }
     if (n.c >= 2) fans(n.i + (len >> 1), out, 4);
     else if (n.c === 1)
       for (let k = 0; k < 5; k++) {
         const p = spot(n.i + len + k, out * (LIM + 0.4));
-        board(pv, ...p, 1.9, 1.2, SPR.ballen, W3);
+        board(pv(p[0], p[2]), ...p, 1.9, 1.2, SPR.ballen, W3);
       }
   }
-  for (let k = 0; k < 16; k++) {
+  for (let k = 0; k < 26; k++) {
     const i = (R() * N) | 0,
       q = R() < 0.5 ? -1 : 1,
       lat = q * (LIM + 6 + R() * 14),
@@ -1037,8 +1175,17 @@ function buildWorld(si) {
         const sc = st.animal === 'kamel' ? 1.5 : 1,
           xx = p[0] + m * 2.6,
           zz = p[2] + m * 1.4;
-        if (far(xx, zz, LIM + 2))
-          board(pv, xx, hAt(xx, zz) - 0.1, zz, 2.6 * sc, (st.animal === 'kuh' ? 1.75 : 2.6) * sc, SPR[st.animal], W3);
+        if (far(xx, zz, LIM + 2) && !(st.sea && hAt(xx, zz) < st.sea + 1))
+          board(
+            pv(xx, zz),
+            xx,
+            hAt(xx, zz) - 0.1,
+            zz,
+            2.6 * sc,
+            ({ kuh: 1.75, ziege: 1.95 }[st.animal] || 2.6) * sc,
+            SPR[st.animal],
+            W3,
+          );
       }
     }
   }
@@ -1054,7 +1201,7 @@ function buildWorld(si) {
       [-1, 1, -1, -1],
     ])
       quad(
-        pv,
+        pv(cx, cz),
         P(p, q, y),
         P(s, t, y),
         P(s, t, b),
@@ -1073,47 +1220,55 @@ function buildWorld(si) {
     }
     box(p.x, p.y + 4.7, p.z, p.h, W * 2 + 0.6, 2.1, 0.5, SPR[n], W3);
   };
-  gate(0, 'ziel');
-  gate(T.L / 2, 'check');
+  gate(T.start, 'start');
+  for (const s of T.cps) gate(s, 'check');
+  gate(T.goal, 'ziel');
   if (st.houses)
-    for (let k = 0, tr = 0; k < 14 && tr < 300; tr++) {
+    for (let k = 0, tr = 0; k < 24 && tr < 500; tr++) {
       const i = (R() * N) | 0,
         q = R() < 0.5 ? -1 : 1,
         p = spot(i, q * (LIM + 9 + R() * 12));
-      if (!far(p[0], p[2], LIM + 7)) continue;
+      if (!far(p[0], p[2], LIM + 7) || (st.sea && hAt(p[0], p[2]) < st.sea + 2.5)) continue;
       k++;
       const y = hAt(p[0], p[2]) - 1.2,
         h = T.h[i] + (Math.PI / 2) * (k & 1),
-        P = box(p[0], y, p[2], h, 9, 5.4, 7, SPR.haus, W3),
+        P = box(p[0], y, p[2], h, 9, 5.4, 7, SPR[st.houses], W3),
         t = y + 5.4,
         e = 1.18;
-      quad(pv, P(-e, -e, t - 0.5), P(e, -e, t - 0.5), P(e, 0, t + 2.8), P(-e, 0, t + 2.8), SPR.dach, W3);
-      quad(pv, P(e, e, t - 0.5), P(-e, e, t - 0.5), P(-e, 0, t + 2.8), P(e, 0, t + 2.8), SPR.dach, [0.8, 0.8, 0.8]);
+      quad(pv(p[0], p[2]), P(-e, -e, t - 0.5), P(e, -e, t - 0.5), P(e, 0, t + 2.8), P(-e, 0, t + 2.8), SPR.dach, W3);
+      quad(pv(p[0], p[2]), P(e, e, t - 0.5), P(-e, e, t - 0.5), P(-e, 0, t + 2.8), P(e, 0, t + 2.8), SPR.dach, [0.8, 0.8, 0.8]);
       for (const m of [-1, 1]) {
-        const w = [(SPR.haus[0] * 512 + 2) / 512, (SPR.haus[1] * 512 + 1) / 512];
-        for (const v of [P(m, -1, t), P(m, 1, t), P(m, 0, t + 2.4)]) vtx(pv, ...v, ...w, [0.85, 0.85, 0.85]);
+        const w = [(SPR[st.houses][0] * 512 + 2) / 512, (SPR[st.houses][1] * 512 + 1) / 512];
+        for (const v of [P(m, -1, t), P(m, 1, t), P(m, 0, t + 2.4)]) vtx(pv(p[0], p[2]), ...v, ...w, [0.85, 0.85, 0.85]);
       }
     }
-  const roads = {};
-  for (const k in rv) {
-    roads[k] = mesh(rv[k]);
-    roadT[k + (si > 0)] ||= texture(roadTex(k, si > 0), true, true);
-  }
+  const list = [...tiles.values()].map(t => ({
+    x: t.x,
+    z: t.z,
+    parts: Object.entries(t.raw).map(([k, a]) => {
+      if (SURF[k]) roadT[k + !!st.bright] ||= texture(roadTex(k, !st.bright), true, true);
+      return [mesh(a), k];
+    }),
+  }));
   world = {
     si,
     crowd,
     st,
     T,
     hAt,
-    ground: mesh(gv),
-    skirt: null,
-    roads,
-    props: mesh(pv),
+    tiles: list,
     sky: skyTex(st),
-    dark: si > 0,
     fog: hex(st.fog),
-    fogR: st.density > 2 ? [70, 230] : [110, 290],
+    fogR: st.density > 2 ? [70, 230] : [100, 250],
   };
-  world.roads.skirt = mesh(skirt);
   return world;
 }
+/* Textur zu einer Kachelschicht. Das Wasser wechselt zwischen zwei Bildern und glitzert dadurch */
+const layerTex = k =>
+  k === 'ground'
+    ? TEX.ground
+    : k === 'atlas'
+      ? TEX.atlas
+      : k === 'water'
+        ? TEX.water[(performance.now() / 420) & 1]
+        : roadT[k + !!world.st.bright];

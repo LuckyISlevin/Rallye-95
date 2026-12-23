@@ -242,16 +242,20 @@ async function autoCheck() {
 document.addEventListener('visibilitychange', autoCheck);
 function stageScreen() {
   show(d => {
-    const b = store.get('best', {});
-    d.append(pxText('Zeitfahren', 3, '#ffe27a'));
+    const b = store.get('zeiten', {}),
+      g = document.createElement('div'),
+      head = row(pxText('Zeitfahren', 3, '#ffe27a'), sp(), btn('Zurück', titleScreen));
+    head.style.cssText = 'align-self:stretch;align-items:center';
+    g.className = 'grid';
     STAGES.forEach((s, i) => {
-      const k = btn(s.name, () => go(() => begin(i, 'time', 1)), { k: 1 });
+      const k = btn(s.name, () => go(() => begin(i, 'time', 1)), { k: 1 }),
+        t = b[s.id];
       k.className = 'opt';
-      k.append(pxText(b[i] ? fmt(b[i]) : s.info, 1, b[i] ? '#9be36b' : '#b9a9d6'));
-      k.setAttribute('aria-label', s.name + ', ' + (b[i] ? 'Bestzeit ' + fmt(b[i]) : s.info));
-      d.append(k);
+      k.append(pxText(t ? fmt(t) : s.info, 1, t ? '#9be36b' : '#b9a9d6'));
+      k.setAttribute('aria-label', s.name + ', ' + (t ? 'Bestzeit ' + fmt(t) : s.info));
+      g.append(k);
     });
-    d.append(sp(), row(btn('Zurück', titleScreen)), hintBox());
+    d.append(head, g, hintBox());
   }, 1);
 }
 function optScreen() {
@@ -308,7 +312,7 @@ function pause() {
 function resultScreen(ok) {
   show(d => {
     const cup = G.kind === 'cup',
-      last = G.stage === 2,
+      last = G.stage === STAGES.length - 1,
       champ = ok && cup && last && G.pos === 1;
     const line = (a, b, c = '#fff') => {
       const r = row(pxText(a, 1, '#b9a9d6'), pxText(b, 1, c));
@@ -325,7 +329,7 @@ function resultScreen(ok) {
     if (ok)
       d.append(
         line('Gesamtzeit', fmt(G.total) + (G.rec ? '  Rekord!' : ''), G.rec ? '#9be36b' : '#fff'),
-        line('Beste Runde', fmt(G.best)),
+        line('Schnitt', Math.round(((world.T.goal - world.T.start) / G.total) * 3.6) + ' km/h'),
       );
     if (ok && cup && last) d.append(line('Rallye', G.cup.map(c => fmt(c.t)).join('  ')));
     if (!ok) d.append(pxText('Auf Leicht gibt es mehr Zeit', 1, '#fff'));
