@@ -178,6 +178,31 @@ async function stages() {
   await page.close();
 }
 
+/* Auffahren auf einen Gegner: Die Kamera auf der Motorhaube muss immer hinter seinem Heck bleiben */
+async function bumper() {
+  const page = await open(844, 390, { lenk: 'tasten', copilot: 0, cam: 1 });
+  const [gap, hits] = await page.evaluate(() => {
+    __game.begin(0, 'cup', 2);
+    window.__auto = () => ({ steer: 0, gas: 1, brake: 0 });
+    G.t = 1;
+    const r = rivals[0];
+    let gap = Infinity,
+      hits = 0;
+    for (let n = 0; n < 240; n++) {
+      r.lat = P.lat;
+      __game.tick(1 / 120);
+      if (P.hit) hits++;
+      const f = [Math.sin(P.h), Math.cos(P.h)];
+      gap = Math.min(gap, (r.x - P.x) * f[0] + (r.z - P.z) * f[1] - ZL - 0.5);
+      r.v = Math.min(r.v, 4);
+    }
+    return [gap, hits];
+  });
+  assert.ok(hits > 0, 'kein Kontakt');
+  assert.ok(gap > 0.8, `Kamera nur ${gap} m hinter dem Heck`);
+  await page.close();
+}
+
 async function offline() {
   const page = await open(844, 390, {});
   await page.evaluate(async () => {
@@ -227,6 +252,7 @@ try {
     tilt(),
     sound(),
     stages(),
+    bumper(),
   ]);
   await offline();
   await update(false);

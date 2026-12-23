@@ -238,6 +238,21 @@ function menuScene() {
   cam.init = true;
   music('menu', 0.85);
 }
+/* Jedes Auto besteht für Rempler aus zwei Kreisen, vorn und hinten. So hält der Abstand Stoßstange an Stoßstange
+   und die Kamera auf der Motorhaube taucht nicht ins Heck des Gegners ein. Liefert die tiefste Überschneidung */
+const BODY = 1.1,
+  GAP = 2;
+function contact(a, b) {
+  let hit = null;
+  for (const p of [-BODY, BODY])
+    for (const q of [-BODY, BODY]) {
+      const dx = a.x + Math.sin(a.h) * p - b.x - Math.sin(b.h) * q,
+        dz = a.z + Math.cos(a.h) * p - b.z - Math.cos(b.h) * q,
+        d = Math.hypot(dx, dz);
+      if (d < GAP && d > 0.01 && (!hit || GAP - d > hit.o)) hit = { nx: dx / d, nz: dz / d, o: GAP - d };
+    }
+  return hit;
+}
 function moveRivals(T, dt) {
   for (const r of rivals) {
     const p = at(T, r.dist),
@@ -267,13 +282,9 @@ function moveRivals(T, dt) {
     r.pitch = Math.atan((at(T, r.dist + 2).y - at(T, r.dist - 2).y) / 4);
     r.i = q.i;
     /* Rempler */
-    const dx = P.x - r.x,
-      dz = P.z - r.z,
-      d = Math.hypot(dx, dz);
-    if (d < 2.5 && d > 0.01 && Math.abs(P.y - r.y) < 1.4) {
-      const nx = dx / d,
-        nz = dz / d,
-        o = 2.5 - d;
+    const c = Math.abs(P.y - r.y) < 1.4 && Math.hypot(P.x - r.x, P.z - r.z) < 4.4 ? contact(P, r) : null;
+    if (c) {
+      const { nx, nz, o } = c;
       P.x += nx * o;
       P.z += nz * o;
       const rv = (P.vx - Math.sin(r.h) * r.v) * nx + (P.vz - Math.cos(r.h) * r.v) * nz;
