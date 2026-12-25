@@ -19,7 +19,11 @@ function newCar(T, dist, lat, spec) {
     dist,
     lat,
     air: false,
-    slide: 0,
+    drift: 0 /* Richtung des Drifts: 1 = rechts, -1 = links */,
+    beta: 0 /* Driftwinkel: Nase gegen Fahrtrichtung */,
+    tap: 9 /* Sekunden seit dem Antippen der Bremse */,
+    coast: 0,
+    driftT: 0,
     steer: 0,
     v: 0,
     slip: 0,
@@ -31,6 +35,42 @@ function newCar(T, dist, lat, spec) {
     k: 0,
     hit: 0,
   };
+}
+/* Drift
+   einleiten: in der Kurve kurz die Bremse antippen und Gas geben (oder stehen lassen)
+   halten:    Gas halten, der Lenkeinschlag bestimmt Winkel und Bogen
+   abfangen:  geradestellen oder leicht gegenlenken, oder Gas weg. Die Nase dreht sauber in Fahrtrichtung zurück
+   Im Drift zählt die Fahrtrichtung, die Nase steht nur um beta weiter innen. Dadurch kann sich das Auto nicht drehen */
+function driftStart(c, inp, dt) {
+  c.tap = inp.brake > 0.3 ? (c.braking ? c.tap + dt : 0) : c.tap + dt;
+  c.braking = inp.brake > 0.3;
+  if (c.drift || c.air || c.v < 11 || !inp.gas || c.tap > 0.55 || Math.abs(inp.steer) < 0.35) return;
+  c.drift = Math.sign(inp.steer);
+  c.beta = c.drift * wrapA(Math.atan2(c.vx, c.vz) - c.h);
+  c.coast = c.driftT = 0;
+}
+function stepDrift(c, inp, sf, dt) {
+  const sp = c.spec,
+    into = c.k * c.drift /* 1 = voll in die Kurve, -1 = voll gegengelenkt */,
+    hold = clamp((into - 0.05) / 0.3, 0, 1);
+  c.coast = inp.gas ? 0 : c.coast + dt;
+  const lost = c.coast > 0.25,
+    want = lost || into < 0.05 ? -0.06 : (0.2 + 0.4 * into) * hold;
+  let v = Math.hypot(c.vx, c.vz),
+    dir = Math.atan2(c.vx, c.vz);
+  c.beta += (want - c.beta) * (1 - Math.exp(-dt * (want > c.beta ? 4.2 : into < -0.15 ? 7 : 4.5)));
+  const turn = ((2.05 * sp.turn) / (1 + v / 33)) * (0.8 + 0.05 * sf.grip) * (0.1 + 1.12 * clamp(into, 0, 1)) + c.beta * 0.35,
+    vm = sp.vmax * sf.v * 0.97;
+  dir -= c.drift * turn * dt;
+  if (inp.gas) v += inp.gas * sp.acc * (v < vm ? 1 - v / (vm * 1.08) : -0.6) * dt;
+  v -= (1.2 + 9 * c.beta * c.beta + (inp.brake ? 13 : 0) + (inp.gas ? 0 : 2)) * dt;
+  const h = dir - c.drift * c.beta;
+  c.yaw += (-wrapA(h - c.h) / dt - c.yaw) * Math.min(1, dt * 12);
+  c.h = h;
+  c.vx = Math.sin(dir) * v;
+  c.vz = Math.cos(dir) * v;
+  c.driftT += dt;
+  if (v < 8 || c.beta < 0.03) c.drift = 0;
 }
 function stepCar(T, c, inp, dt) {
   const sp = c.spec,
@@ -45,30 +85,32 @@ function stepCar(T, c, inp, dt) {
     av = Math.abs(vF);
   c.steer = inp.steer;
   c.k += (inp.steer - c.k) * Math.min(1, dt * 9);
-  if (!c.air) {
-    const vm = sp.vmax * sf.v;
-    if (inp.gas) vF += inp.gas * sp.acc * (vF < vm ? 1 - Math.max(vF, 0) / (vm * 1.08) : -0.6) * dt;
-    else if (!inp.brake || vF > 0.8) vF -= clamp(vF, -1, 1) * 2.2 * dt + vF * 0.05 * dt;
-    if (vF > vm) vF -= (vF - vm) * 1.4 * dt;
-    if (inp.brake) {
-      if (vF > 0.8) vF -= 19 * dt;
-      else if (!inp.gas) vF = Math.max(vF - 9 * dt, -11); /* aus dem Stand: rückwärts */
-    }
-    /* kurz anbremsen und einlenken löst den Drift aus */
-    if (inp.brake > 0.3 && Math.abs(inp.steer) > 0.25 && vF > 11) c.slide = 0.8;
-    c.slide = Math.max(0, c.slide - dt);
-    const sl = c.slide > 0,
-      Y = ((2.05 * sp.turn) / (1 + av / 33)) * (sl ? 1.32 : 1) * (inp.gas ? 1 : 1.06);
-    c.yaw += (c.k * Y * clamp(vF / 6, -1, 1) - c.yaw) * Math.min(1, dt * 7.5);
-    const grip = sf.grip * sp.grip * (sl ? 0.6 : 1),
-      d = vL * (1 - Math.exp(-grip * dt));
-    vL -= d;
-    if (av > 3) vF += Math.sign(vF) * Math.min(Math.abs(vL * d) / av, Math.abs(d)) * 0.92;
-    vF -= Math.sign(vF) * Math.abs(vL) * 0.16 * dt;
-  } else c.yaw += (c.k * 0.5 - c.yaw) * Math.min(1, dt * 1.5);
-  c.vx = fx * vF + rx * vL;
-  c.vz = fz * vF + rz * vL;
-  c.h -= c.yaw * dt;
+  driftStart(c, inp, dt);
+  if (c.drift && !c.air) {
+    stepDrift(c, inp, sf, dt);
+    vF = c.vx * Math.sin(c.h) + c.vz * Math.cos(c.h);
+    vL = -c.vx * Math.cos(c.h) + c.vz * Math.sin(c.h);
+  } else {
+    if (!c.air) {
+      const vm = sp.vmax * sf.v;
+      if (inp.gas) vF += inp.gas * sp.acc * (vF < vm ? 1 - Math.max(vF, 0) / (vm * 1.08) : -0.6) * dt;
+      else if (!inp.brake || vF > 0.8) vF -= clamp(vF, -1, 1) * 2.2 * dt + vF * 0.05 * dt;
+      if (vF > vm) vF -= (vF - vm) * 1.4 * dt;
+      if (inp.brake) {
+        if (vF > 0.8) vF -= 19 * dt;
+        else if (!inp.gas) vF = Math.max(vF - 9 * dt, -11); /* aus dem Stand: rückwärts */
+      }
+      const Y = ((2.05 * sp.turn) / (1 + av / 33)) * (inp.gas ? 1 : 1.06);
+      c.yaw += (c.k * Y * clamp(vF / 6, -1, 1) - c.yaw) * Math.min(1, dt * 7.5);
+      const d = vL * (1 - Math.exp(-sf.grip * sp.grip * dt));
+      vL -= d;
+      if (av > 3) vF += Math.sign(vF) * Math.min(Math.abs(vL * d) / av, Math.abs(d)) * 0.92;
+      vF -= Math.sign(vF) * Math.abs(vL) * 0.16 * dt;
+    } else c.yaw += (c.k * 0.5 - c.yaw) * Math.min(1, dt * 1.5);
+    c.vx = fx * vF + rx * vL;
+    c.vz = fz * vF + rz * vL;
+    c.h -= c.yaw * dt;
+  }
   c.x += c.vx * dt;
   c.z += c.vz * dt;
   c.v = vF;
@@ -96,6 +138,7 @@ function stepCar(T, c, inp, dt) {
       if (vo > 3 && !c.hit) {
         c.hit = 0.3;
         c.bump = vo;
+        c.drift = 0;
       }
     }
     L = locate(T, c.x, c.z, L.i);
@@ -145,7 +188,7 @@ function reset(T, c) {
   c.h = p.h;
   c.vx = Math.sin(p.h) * 8;
   c.vz = Math.cos(p.h) * 8;
-  c.yaw = c.stuck = 0;
+  c.yaw = c.stuck = c.drift = 0;
   c.lat = 0;
   c.i = p.i;
   c.air = false;
@@ -349,6 +392,7 @@ function tick(dt) {
     P.wasAir = P.air;
   }
   P.inp = inp;
+  if (run && !window.__auto && P.drift && P.driftT > 0.8 && !store.get('drift', 0)) store.set('drift', 1);
   moveRivals(T, dt);
   if (P.bump) {
     if (G.mode === 'race') SFX.bump(P.bump);
@@ -368,7 +412,7 @@ function tick(dt) {
   /* Staub und Spuren */
   const q = Math.abs(P.slip);
   if (!P.air && P.v > 6) {
-    P.dd = (P.dd || 0) + dt * (P.surf === 'asphalt' && Math.abs(P.lat) < HW ? (q > 5 ? 14 : 0) : 12 + q * 4);
+    P.dd = (P.dd || 0) + dt * (P.surf === 'asphalt' && Math.abs(P.lat) < HW ? (q > 5 ? 14 + q * 2 : 0) : 12 + q * 4);
     while (P.dd > 1) {
       P.dd--;
       dust(P, 1);
@@ -430,6 +474,8 @@ function tick(dt) {
       G.nl = k;
       note = { n, d: 2.8 };
       say(n.txt);
+      /* Wer noch nie gedriftet ist, bekommt vor passenden Kurven den Tipp dazu */
+      if (n.c >= 1 && n.c <= 3 && !msg && !store.get('drift', 0)) say2('Drift: kurz bremsen, Gas halten', '#ffe27a', 2.6, 1);
     }
   }
   G.wrong = Math.cos(P.h - P.th) < -0.2 && P.v > 2 ? G.wrong + dt : 0;
@@ -519,10 +565,10 @@ function dust(c, n) {
       vy: 0.7 + Math.random() * 1.3,
       l: 1,
       f: 1.3 + Math.random() * 0.8,
-      c: col,
+      c: col.map(v => lerp(v, 1, 0.18 + Math.random() * 0.22)),
     });
   }
-  if (parts.length > 140) parts.splice(0, parts.length - 140);
+  if (parts.length > 170) parts.splice(0, parts.length - 170);
 }
 
 /* ---------- Zeichnen ---------- */
@@ -531,37 +577,29 @@ let carM,
   carT = [],
   rivT = [],
   dyn,
-  skyM,
-  groundT;
+  glow,
+  skyM;
 function assets() {
   initGL();
-  makeAtlas();
-  TEX.atlas = texture(atlas, false);
+  TEX.atlas = texture(makeAtlas().data, false, true);
   carM = [carMesh(0), carMesh(1)];
   wheelM = wheelMesh();
   carT = CARS.map((c, i) => carTex({ hatch: i }, c.col, c.nr));
   rivT = [0, 1].map(h => RIVAL_COLS.map((c, i) => carTex({ hatch: h }, c, i + 1)));
   dyn = mesh();
+  glow = mesh();
   skyM = mesh();
-  const R = rng(5);
-  TEX.ground = texture(
-    noiseTex(64, () => {
-      let l = 236 + (R() - 0.5) * 46;
-      if (R() < 0.05) l *= 0.76;
-      if (R() < 0.04) l *= 1.2;
-      l = Math.min(255, l);
-      return [l, l, l];
-    }),
-    true,
-    true,
-  );
-  TEX.water = [0, 1].map(q =>
+  const sea = ramp(['#14608e', '#2380ae', '#3b9fc6', '#7ccbe0', '#f2ffff'], 9);
+  TEX.water = [0, 1, 2, 3].map(q =>
     texture(
-      noiseTex(64, (i, j) => {
-        const w =
-          Math.sin((i + q * 5) * 0.39 + Math.sin((j * TAU) / 32 + q) * 2.2) +
-          Math.sin(((j + q * 9) * TAU) / 16 + Math.sin((i * TAU) / 64) * 2);
-        return w > 1.55 ? [196, 236, 240] : w > 0.7 ? [66, 158, 196] : w > -0.8 ? [44, 132, 180] : [34, 112, 164];
+      noiseTex(128, (i, j) => {
+        const u = i / 128,
+          v = j / 128,
+          t = (q / 4) * TAU,
+          w =
+            Math.sin((u * 5 + v * 2) * TAU + t + fbm(u, v, 5, 3) * 5) * 0.5 +
+            Math.sin((u * 3 - v * 6) * TAU - t + fbm(u, v, 4, 3, 2) * 6) * 0.5;
+        return sea(0.32 + w * 0.22 + (w > 0.72 ? 0.45 : 0));
       }),
       true,
       true,
@@ -575,18 +613,19 @@ function drawCar(m, tex, c, steer) {
     for (const z of [1.3, -1.28]) draw(wheelM, tex, mul(M, model(x, 0.33, z, z > 0 ? -steer * 0.45 : 0, -c.wheel)));
 }
 function render(dt) {
-  const { W, H } = VIEW,
+  const { gW: W, gH: H } = VIEW,
     T = world.T,
+    st = world.st,
     asp = W / H,
     f = 1.02 + clamp(P.v / 60, 0, 1) * 0.16;
   gl.viewport(0, 0, W, H);
   gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.useProgram(prog);
+  use(prog, U);
   let ex, ey, ez, lx, ly, lz;
   const race = G.mode === 'race' && !G.over;
   if ((race && G.t > -3) || (race && cam.init && false)) {
     const vh = P.v > 4 ? Math.atan2(P.vx, P.vz) : P.h,
-      th = P.h + clamp(wrapA(vh - P.h), -0.6, 0.6) * 0.5;
+      th = P.h + clamp(wrapA(vh - P.h), -0.7, 0.7) * (P.drift ? 0.72 : 0.5);
     if (cam.init) {
       cam.h = th;
       cam.init = false;
@@ -672,68 +711,154 @@ function render(dt) {
   );
   gl.uniformMatrix4fv(U.V, false, ID);
   gl.uniform4f(U.F, ...world.fog, 0);
+  gl.uniform1f(U.B, 0);
+  gl.uniform3fv(U.N, W3);
+  gl.uniform4f(U.L, 0, 0, 0, 0);
   gl.uniform2f(U.G, 1, 2);
   gl.disable(gl.DEPTH_TEST);
   fill(skyM, s, gl.DYNAMIC_DRAW);
   draw(skyM, world.sky);
+  const PV = mul(persp(fov, asp, 0.35, 520), V);
+  gl.uniformMatrix4fv(U.V, false, PV);
+  gl.enable(gl.BLEND);
+  if (!st.night) {
+    /* Sonne: heller Kern mit weitem Schein. Hügel und Bäume decken sie danach ab */
+    const g = [],
+      p = [ex + SUN[0] * 400, ey + SUN[1] * 250, ez + SUN[2] * 400];
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.uniform1f(U.B, 1);
+    for (const [d, c, a] of [
+      [300, [1, 0.85, 0.6], 0.4],
+      [110, [1, 0.94, 0.78], 0.7],
+      [48, W3, 1],
+    ])
+      board(g, p[0], p[1] - d / 2, p[2], d, d, SPR.glanz, c, a);
+    fill(glow, g, gl.DYNAMIC_DRAW);
+    draw(glow, TEX.atlas);
+    gl.uniform1f(U.B, 0);
+  }
+  gl.disable(gl.BLEND);
   gl.enable(gl.DEPTH_TEST);
-  gl.uniformMatrix4fv(U.V, false, mul(persp(fov, asp, 0.35, 520), V));
   gl.uniform4f(U.F, ...world.fog, 1);
   gl.uniform2f(U.G, ...world.fogR);
+  gl.uniform3fv(U.N, world.tint);
+  if (st.night) {
+    const hx = Math.sin(P.h),
+      hz = Math.cos(P.h),
+      dn = Math.sin((P.pitch || 0) - 0.045);
+    gl.uniform4f(U.L, P.x - hx * 1.5, P.y + 1.1, P.z - hz * 1.5, 1);
+    gl.uniform3f(U.H, hx, dn, hz);
+  }
   for (const t of world.tiles) {
     const dx = t.x - ex,
       dz = t.z - ez;
     if (Math.hypot(dx, dz) > world.fogR[1] + 65 || dx * F[0] + dz * F[2] < -66) continue;
     for (const [m, k] of t.parts) draw(m, layerTex(k));
   }
-  if (!(OPT.cam && race && G.t > -3)) drawCar(carM[CARS.indexOf(P.spec)], carT[CARS.indexOf(P.spec)], P, P.steer);
-  for (const r of rivals)
-    if (Math.abs(r.dist - P.dist) < 260 && r.x != null && Math.hypot(r.x - ex, r.z - ez) > 3.4)
-      drawCar(carM[r.car], rivT[r.car][r.tex], r, r.slip * -1.2);
+  /* Autos */
+  const hood = OPT.cam && race && G.t > -3,
+    seen = rivals.filter(r => Math.abs(r.dist - P.dist) < 260 && r.x != null && Math.hypot(r.x - ex, r.z - ez) > 3.4);
+  use(carProg, CU);
+  gl.uniformMatrix4fv(CU.V, false, PV);
+  gl.uniform4f(CU.F, ...world.fog, 1);
+  gl.uniform2f(CU.G, ...world.fogR);
+  gl.uniform3f(CU.E, ex, ey, ez);
+  gl.uniform3fv(CU.SD, SUN);
+  for (const k in world.light) gl.uniform3fv(CU[k], world.light[k]);
+  const own = CARS.indexOf(P.spec),
+    lamps = c => gl.uniform2f(CU.Z, c.inp?.brake ? 1 : st.night ? 0.45 : 0, st.night ? 1 : 0.25);
+  if (!hood) {
+    lamps(P);
+    drawCar(carM[own], carT[own], P, P.drift ? -P.drift * P.beta * 1.6 + P.steer * 0.4 : P.steer);
+  }
+  for (const r of seen) {
+    lamps(r);
+    drawCar(carM[r.car], rivT[r.car][r.tex], r, r.slip * -1.2);
+  }
+  use(prog, U);
+  /* Durchscheinendes: Schatten, Reifenspuren, Rauch, Flocken */
   const a = [],
-    blk = [0.1, 0.07, 0.1];
+    blk = [0.07, 0.05, 0.09],
+    mark = st.boden === 'schnee' ? [0.3, 0.38, 0.6] : blk;
   for (const [m, k] of skids)
-    (quad(a, m[0], m[1], k[1], k[0], SPR.white, blk, 0),
-      [0, 1].forEach(i => {
-        const w = 0.11,
-          p = m[i],
-          q = k[i],
-          rx = -Math.cos(P.h) * 0 + 0.11;
-        const dx = q[0] - p[0],
-          dz = q[2] - p[2],
-          l = Math.hypot(dx, dz) || 1,
-          ox = (-dz / l) * w,
-          oz = (dx / l) * w;
-        quad(
-          a,
-          [p[0] - ox, p[1], p[2] - oz],
-          [p[0] + ox, p[1], p[2] + oz],
-          [q[0] + ox, q[1], q[2] + oz],
-          [q[0] - ox, q[1], q[2] - oz],
-          SPR.white,
-          blk,
-          0.45,
-        );
-      }));
+    for (const i of [0, 1]) {
+      const p = m[i],
+        q = k[i],
+        dx = q[0] - p[0],
+        dz = q[2] - p[2],
+        l = Math.hypot(dx, dz) || 1,
+        ox = (-dz / l) * 0.12,
+        oz = (dx / l) * 0.12;
+      quad(
+        a,
+        [p[0] - ox, p[1], p[2] - oz],
+        [p[0] + ox, p[1], p[2] + oz],
+        [q[0] + ox, q[1], q[2] + oz],
+        [q[0] - ox, q[1], q[2] - oz],
+        SPR.white,
+        mark,
+        0.4,
+      );
+    }
   const shadow = c => {
     const g = at(T, c.dist ?? 0).y + edgeY(c.lat) + 0.05,
       sx = Math.sin(c.h),
       cz = Math.cos(c.h),
       pt = Math.sin(c.pitch || 0),
       Q = (x, z) => [c.x + cz * x + sx * z, g + pt * z, c.z - sx * x + cz * z];
-    quad(a, Q(1.12, -2.35), Q(-1.12, -2.35), Q(-1.12, 2.3), Q(1.12, 2.3), SPR.white, blk, 0.62);
+    quad(a, Q(1.2, -2.5), Q(-1.2, -2.5), Q(-1.2, 2.45), Q(1.2, 2.45), SPR.schatten, blk, 0.66);
   };
   shadow(P);
   for (const r of rivals) if (r.x != null && Math.abs(r.dist - P.dist) < 120) shadow(r);
   for (const p of parts) {
-    const z = 0.35 + (1 - p.l) * 1.7;
-    board(a, p.x, p.y, p.z, z, z, SPR.staub, p.c, p.l * 0.8);
+    const z = 0.6 + (1 - p.l) * 3.1;
+    board(a, p.x, p.y - 0.1, p.z, z, z * 0.9, SPR.rauch, p.c, Math.min(1, p.l * 1.4) * 0.5);
   }
+  if (st.night) {
+    /* Schneefall: feste Flocken in einem Würfel, der mit der Kamera wandert */
+    const t = performance.now() / 1000,
+      B = 26;
+    for (let i = 0; i < 170; i++) {
+      const px = ex + mod(hash(i, 1) * B + t * 1.6 - ex, B) - B / 2,
+        pz = ez + mod(hash(i, 2) * B + t * 0.9 - ez, B) - B / 2,
+        py = ey + mod(hash(i, 3) * 14 - t * (2.4 + hash(i, 4)) - ey, 14) - 7;
+      board(a, px, py, pz, 0.07, 0.07, SPR.white, W3, 0.85);
+    }
+  }
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  gl.uniform1f(U.B, 1);
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(-2, -4);
   fill(dyn, a, gl.DYNAMIC_DRAW);
   draw(dyn, TEX.atlas);
   gl.disable(gl.POLYGON_OFFSET_FILL);
+  /* Leuchten: Bremslicht, nachts auch Scheinwerfer */
+  const g = [];
+  const lampGlow = c => {
+    const fx = Math.sin(c.h),
+      fz = Math.cos(c.h),
+      br = c.inp?.brake;
+    for (const q of [-0.63, 0.63]) {
+      const X = c.x - fz * q,
+        Z = c.z + fx * q;
+      if (br || st.night)
+        board(g, X - fx * 2.2, c.y + 0.75 - 0.45, Z - fz * 2.2, 0.9, 0.9, SPR.glanz, [1, 0.16, 0.1], br ? 0.8 : 0.4);
+      if (st.night) board(g, X + fx * 2.3, c.y + 0.54 - 0.7, Z + fz * 2.3, 1.4, 1.4, SPR.glanz, [1, 0.94, 0.7], 0.55);
+    }
+  };
+  if (!hood) lampGlow(P);
+  seen.forEach(lampGlow);
+  if (g.length) {
+    gl.uniform3fv(U.N, W3);
+    gl.uniform4f(U.L, 0, 0, 0, 0);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    fill(glow, g, gl.DYNAMIC_DRAW);
+    draw(glow, TEX.atlas);
+  }
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
 }
 
 /* ---------- Anzeigen im Rennen ---------- */
@@ -742,19 +867,41 @@ const fmt = t => {
   return ((c / 6000) | 0) + "'" + String(((c / 100) | 0) % 60).padStart(2, '0') + '.' + String(c % 100).padStart(2, '0');
 };
 const GEARS = [0, 13, 22, 32, 42, 99];
+/* Fläche mit gestuftem Verlauf, heller Ober- und dunkler Unterkante */
+function plate(c, x, y, w, h, col, on = 0) {
+  const q = rgb(col),
+    n = 5;
+  x = Math.round(x);
+  y = Math.round(y);
+  c.fillStyle = '#0e0a14';
+  c.fillRect(x - 2, y - 1, w + 4, h + 2);
+  c.fillRect(x - 1, y - 2, w + 2, h + 4);
+  for (let i = 0; i < n; i++) {
+    const t = on ? (n - 1 - i) / (n - 1) : i / (n - 1),
+      j = Math.round((i * h) / n);
+    c.fillStyle = `rgb(${shade(q, 1.28 - t * 0.56).map(v => Math.min(255, v) | 0)})`;
+    c.fillRect(x, y + j, w, Math.round(((i + 1) * h) / n) - j);
+  }
+  c.fillStyle = on ? '#00000055' : '#ffffff66';
+  c.fillRect(x, y, w, 1);
+  c.fillRect(x, y, 1, h);
+  c.fillStyle = on ? '#ffffff44' : '#00000066';
+  c.fillRect(x, y + h - 1, w, 1);
+  c.fillRect(x + w - 1, y, 1, h);
+}
 function pedal(x, y, w, h, on, col, label) {
-  const r = (c, i, j, a, b) => {
-      hud.fillStyle = c;
-      hud.fillRect((x + i) | 0, (y + j) | 0, a | 0, b | 0);
-    },
+  const c = hud,
     d = on ? 2 : 0;
-  hud.globalAlpha = on ? 0.95 : 0.72;
-  r('#1b1420', -2, -2, w + 4, h + 4);
-  r(on ? col : '#4a4358', 0, d, w, h - d);
-  r(on ? '#fff' : '#837a96', 0, d, w, 1);
-  for (let j = 8; j < h - 12; j += 6) r('#1b1420', 4, j + d, w - 8, 2);
-  hud.globalAlpha = 1;
-  textO(hud, label, x + w / 2, y + h - 9 + d / 2, 1, '#fff', 0.5);
+  c.globalAlpha = on ? 0.95 : 0.74;
+  plate(c, x, y + d, w, h - d, on ? col : '#5a5470', on);
+  for (let j = 7; j < h - 14; j += 6) {
+    c.fillStyle = '#0e0a14';
+    c.fillRect((x + 5) | 0, (y + j + d) | 0, w - 10, 2);
+    c.fillStyle = '#ffffff40';
+    c.fillRect((x + 5) | 0, (y + j + d + 2) | 0, w - 10, 1);
+  }
+  c.globalAlpha = 1;
+  textO(c, label, x + w / 2, y + h - 10 + d / 2, 1, '#fff', 0.5);
 }
 function drawHud() {
   const { W, H, u } = VIEW,
@@ -798,8 +945,7 @@ function drawHud() {
         [p.R, '▶', IN.r],
       ]) {
         c.globalAlpha = k ? 0.95 : 0.72;
-        R('#1b1420', q[0] - 2, sb - 40, q[1] + 4, 42);
-        R(k ? '#e2482d' : '#4a4358', q[0], sb - 38, q[1], 38);
+        plate(c, q[0], sb - 38, q[1], 38, k ? '#e2482d' : '#5a5470', k);
         c.globalAlpha = 1;
         textO(c, ch, q[0] + 19, sb - 30, 3, '#fff', 0.5);
       }
@@ -815,7 +961,13 @@ function drawHud() {
   const rp = G.rpm || 0;
   for (let i = 0; i < 20; i++)
     R(i / 20 < rp ? (i > 16 ? '#ff6b4a' : i > 12 ? '#ffe27a' : '#9be36b') : '#1b1420', cx - 42 + i * 4, ty + 25, 3, 5);
-  if (tiltOn()) {
+  if (P.drift && P.driftT > 0.15 && !G.over) {
+    /* Driftanzeige: Balken zeigt den Winkel */
+    textO(c, 'Drift', cx - 42, ty - 10, 1, P.beta > 0.42 ? '#ff9a3c' : '#ffe27a');
+    R('#0e0a14', cx - 10, ty - 10, 34, 7);
+    R(P.beta > 0.42 ? '#ff9a3c' : '#ffe27a', cx - 9, ty - 9, clamp(P.beta / 0.6, 0, 1) * 32, 5);
+    R('#ffffff66', cx - 9, ty - 9, clamp(P.beta / 0.6, 0, 1) * 32, 1);
+  } else if (tiltOn()) {
     R('#1b1420', cx - 31, ty - 10, 62, 3);
     R('#fff', cx + IN.steer * 28 - 2, ty - 11, 5, 5);
   }
@@ -824,8 +976,7 @@ function drawHud() {
     const n = note.n,
       x = sr - 20,
       y = 38;
-    R('#1b1420', x - 1, y - 1, 22, 22);
-    R(['#3a9b62', '#3a9b62', '#ff8a3c', '#e2482d', '#f3c13a', '#3e8fd6'][n.c], x, y, 20, 20);
+    plate(c, x, y, 20, 20, ['#3a9b62', '#3a9b62', '#ff8a3c', '#e2482d', '#e0a92e', '#3e8fd6'][n.c]);
     arrow(c, x, y, n.dir, n.c);
     textO(c, n.short, x - 5, y + 7, 1, '#fff', 1);
   }
@@ -860,9 +1011,8 @@ function roadMap(c, x, y) {
       c.fillRect(Math.round(cx - (dx * ch - dz * sh) * k - s / 2), Math.round(cy - (dx * sh + dz * ch) * k - s / 2), s, s);
     };
   c.save();
-  c.globalAlpha = 0.55;
-  c.fillStyle = '#1b1420';
-  c.fillRect(x, y, w, h);
+  c.globalAlpha = 0.42;
+  plate(c, x, y, w, h, '#2c2a4a');
   c.globalAlpha = 1;
   c.beginPath();
   c.rect(x, y, w, h);
@@ -871,7 +1021,8 @@ function roadMap(c, x, y) {
     s1 = Math.min(T.L, P.s + 280);
   for (const [size, col] of [
     [6, '#1b1420'],
-    [4, '#fff'],
+    [4, '#c9cfe4'],
+    [2, '#fff'],
   ])
     for (let s = s0; s < s1; s += 4) {
       const p = at(T, s);

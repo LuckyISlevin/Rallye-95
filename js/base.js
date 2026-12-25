@@ -125,6 +125,17 @@ function glyph(ch, col) {
   });
   return (glyphs[key] = g);
 }
+/* Metallischer Verlauf für große Ziffern: oben hell, Glanzkante in der Mitte, unten satt */
+function sheen(x, w, h) {
+  x.globalCompositeOperation = 'source-atop';
+  for (let j = 0; j < h; j++) {
+    const t = j / h;
+    x.fillStyle =
+      t < 0.46 ? `rgba(255,255,255,${(0.5 - t * 0.7).toFixed(2)})` : `rgba(28,12,48,${(0.36 - (t - 0.46) * 0.42).toFixed(2)})`;
+    x.fillRect(0, j, w, 1);
+  }
+  x.globalCompositeOperation = 'source-over';
+}
 /* Anzeige-Schrift mit Kontur, damit sie auf Himmel, Schnee und Asphalt lesbar bleibt */
 function glyphO(ch, col, k) {
   const key = ch + col + k;
@@ -151,7 +162,14 @@ function glyphO(ch, col, k) {
       : []),
   ])
     x.drawImage(glyph(ch, '#1b1420'), i, j, 5 * k, 7 * k);
-  x.drawImage(glyph(ch, col), 1, 1, 5 * k, 7 * k);
+  if (k > 1) {
+    const m = canvas(5 * k, 7 * k),
+      y = m.getContext('2d');
+    y.imageSmoothingEnabled = false;
+    y.drawImage(glyph(ch, col), 0, 0, 5 * k, 7 * k);
+    sheen(y, 5 * k, 7 * k);
+    x.drawImage(m, 1, 1);
+  } else x.drawImage(glyph(ch, col), 1, 1, 5 * k, 7 * k);
   return (glyphs[key] = g);
 }
 function textO(ctx, s, x, y, k = 1, col = '#fff', al = 0) {
@@ -185,6 +203,14 @@ function pxText(s, k = 1, col = '#fff') {
   c.className = 'px';
   c.style.width = `calc(var(--u)*${c.width})`;
   c.style.height = `calc(var(--u)*${c.height})`;
-  text(c.getContext('2d'), s, 0, 0, k, col);
+  const x = c.getContext('2d');
+  text(x, s, k, k, k, '#0e0a14', 0, null);
+  if (k > 1) {
+    const m = canvas(c.width, 7 * k),
+      y = m.getContext('2d');
+    text(y, s, 0, 0, k, col, 0, null);
+    sheen(y, m.width, m.height);
+    x.drawImage(m, 0, 0);
+  } else text(x, s, 0, 0, k, col, 0, null);
   return c;
 }

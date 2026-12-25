@@ -178,6 +178,41 @@ async function stages() {
   await page.close();
 }
 
+/* Drift auf freier Fläche: kurz bremsen leitet ihn ein, Gas und Lenken halten ihn, geradestellen fängt ihn ab */
+async function drift() {
+  const page = await open(844, 390, { lenk: 'tasten', copilot: 0 });
+  const runs = await page.evaluate(() => {
+    const flat = { s: 300, lat: 0, h: 0, i: 75, y: 0 },
+      out = [];
+    at = () => ({ y: 0, h: 0 });
+    for (const surf of ['schotter', 'asphalt', 'matsch', 'schnee', 'eis'])
+      for (const dir of [1, -1]) {
+        locate = () => ({ ...flat, surf });
+        const c = { ...newCar(world.T, 300, 0, CARS[0]), x: 0, y: 0, z: 0, h: 0, vz: 28, v: 28, surf },
+          go = (sec, steer, gas, brake) => {
+            for (let i = 0; i < sec * 120; i++) stepCar(world.T, c, { steer, gas, brake }, 1 / 120);
+          };
+        go(1, dir, 1, 0);
+        const grip = c.drift;
+        go(0.12, dir, 1, 1);
+        go(2, dir, 1, 0);
+        const held = c.drift * c.beta,
+          speed = Math.hypot(c.vx, c.vz);
+        go(1, 0, 1, 0);
+        out.push({ surf, dir, grip, held, speed, after: c.drift, slip: Math.abs(c.slip), yaw: Math.abs(c.yaw) });
+      }
+    return out;
+  });
+  for (const r of runs) {
+    const m = JSON.stringify(r);
+    assert.equal(r.grip, 0, 'Drift ohne Bremse: ' + m);
+    assert.ok(r.held * r.dir > 0.4 && r.held * r.dir < 0.8, 'Drift hält nicht: ' + m);
+    assert.ok(r.speed > 18, 'Drift bremst zu stark: ' + m);
+    assert.ok(r.after === 0 && r.slip < 1.5 && r.yaw < 0.1, 'Drift nicht abgefangen: ' + m);
+  }
+  await page.close();
+}
+
 /* Auffahren auf einen Gegner: Die Kamera auf der Motorhaube muss immer hinter seinem Heck bleiben */
 async function bumper() {
   const page = await open(844, 390, { lenk: 'tasten', copilot: 0, cam: 1 });
@@ -253,6 +288,7 @@ try {
     sound(),
     stages(),
     bumper(),
+    drift(),
   ]);
   await offline();
   await update(false);

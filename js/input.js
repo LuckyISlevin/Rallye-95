@@ -143,15 +143,22 @@ function layout() {
   const dpr = devicePixelRatio || 1,
     k = Math.max(1, Math.round((h * dpr) / 232)),
     W = Math.ceil((w * dpr) / k),
-    H = Math.ceil((h * dpr) / k);
+    H = Math.ceil((h * dpr) / k),
+    /* Das 3D-Bild ist feiner als die Anzeigen darüber */
+    f = Math.max(1, Math.round((h * dpr) / 330)) + (VIEW.grob || 0);
   VIEW.u = k / dpr;
+  VIEW.gW = Math.ceil((w * dpr) / f);
+  VIEW.gH = Math.ceil((h * dpr) / f);
   VIEW.W = W;
   VIEW.H = H;
-  for (const c of [glc, hudC]) {
-    c.width = W;
-    c.height = H;
-    c.style.width = W * VIEW.u + 'px';
-    c.style.height = H * VIEW.u + 'px';
+  for (const [c, cw, ch, q] of [
+    [glc, VIEW.gW, VIEW.gH, f / dpr],
+    [hudC, W, H, VIEW.u],
+  ]) {
+    c.width = cw;
+    c.height = ch;
+    c.style.width = cw * q + 'px';
+    c.style.height = ch * q + 'px';
   }
   stage.style.setProperty('--u', VIEW.u + 'px');
   stage.style.setProperty('--sl', VIEW.sl + 'px');

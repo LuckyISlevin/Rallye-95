@@ -17,7 +17,7 @@ Pixel-Rallyespiel fürs Handy im Querformat. Lenken durch Neigen, Gas und Bremse
 | Bremse, im Stand rückwärts | linkes Pedal | ↓ / S / Leertaste |
 | Kamera, Pause | Menü | C, P |
 
-Kurz anbremsen und einlenken löst den Drift aus.
+**Driften:** In der Kurve kurz die Bremse antippen und Gas halten. Solange Gas und Lenkeinschlag bleiben, hält der Drift, mehr Einschlag heißt mehr Winkel und engerer Bogen. Geradestellen, leicht gegenlenken oder Gas wegnehmen fängt das Auto wieder ab.
 
 ## Aufbau
 
@@ -27,7 +27,9 @@ Kurz anbremsen und einlenken löst den Drift aus.
 | `js/base.js` | Helfer, Speicher, Pixelfont |
 | `js/stages.js` | Etappen: Streckenverlauf als Kurzschrift (oben in der Datei erklärt), Farben, Bewuchs |
 | `js/track.js` | Streckenberechnung, Richttempo, Ansagen des Copiloten |
-| `js/gfx.js` | WebGL, Texturen, Autos, Landschaft |
+| `js/gfx.js` | WebGL, Shader, Himmel, Landschaft |
+| `js/atlas.js` | Gemalte Texturen und Sprites |
+| `js/cars.js` | Autos: Netz und Lackierung |
 | `js/audio.js` | Einstellungen, Schwierigkeit, Fahrgeräusche, Effekte, Musikwiedergabe, Sprachausgabe |
 | `js/music.js` | Die sechs Musikstücke als Noten und ihr Synthesizer, läuft als Web Worker |
 | `js/input.js` | Neigungssensor, Touchflächen, Tastatur, Gamepad, Ansicht |
@@ -48,4 +50,4 @@ Alle Klänge entstehen im Code, es gibt keine Audiodateien. Lautstärke von Musi
 
 ## Test
 
-`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton, alle Etappen, Update und Offline-Betrieb.
+`npm install && npx playwright install chromium && npm test` prüft Tasten, Lenkrichtung, Rückwärtsgang, Neigung, Ton, alle Etappen, Drift, Update und Offline-Betrieb.

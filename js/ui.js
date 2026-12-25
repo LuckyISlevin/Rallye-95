@@ -104,19 +104,34 @@ function logo() {
   c.style.cssText = 'width:calc(var(--u)*220);height:calc(var(--u)*40)';
   c.setAttribute('role', 'img');
   c.setAttribute('aria-label', 'Rallye-95');
-  const t = canvas(220, 40),
-    y = t.getContext('2d');
-  text(y, 'Rallye-95', 0, 0, 4, '#fff', 0, null);
+  /* Chromverlauf: heller Himmel, dunkle Horizontlinie, glühender Boden. Dazu Fase und tiefer Schatten */
+  const layer = (col, dy = 0) => {
+      const o = canvas(220, 40);
+      text(o.getContext('2d'), 'Rallye-95', 0, dy, 4, col, 0, null);
+      return o;
+    },
+    t = layer('#fff'),
+    y = t.getContext('2d'),
+    r1 = ramp(['#fffdf0', '#ffe88a', '#ffb838'], 14),
+    r2 = ramp(['#8a1a1c', '#e2482d', '#ffb04a'], 14);
   y.globalCompositeOperation = 'source-atop';
-  ['#fff3b8', '#ffe27a', '#ffc24a', '#ff9a3c', '#f06a2e', '#d5382c', '#d5382c'].forEach((k, i) => {
-    y.fillStyle = k;
-    y.fillRect(0, i * 4, 220, 4);
-  });
-  const o = canvas(220, 40),
-    z = o.getContext('2d');
-  text(z, 'Rallye-95', 0, 0, 4, '#1b1420', 0, null);
-  for (let i = 5; i > 0; i--) x.drawImage(o, i > 3 ? 3 : i, i);
-  x.drawImage(t, 0, 0);
+  for (let j = 0; j < 28; j++) {
+    y.fillStyle = `rgb(${(j < 14 ? r1(j / 13) : r2((j - 14) / 13)).map(v => v | 0)})`;
+    y.fillRect(0, j, 220, 1);
+  }
+  const d = layer('#0e0a14'),
+    w = layer('#ffffff'),
+    e = layer('#7a1420');
+  for (let i = 7; i > 0; i--) x.drawImage(i > 4 ? d : e, Math.min(i, 5), i + 1);
+  for (const [i, j] of [
+    [0, 1],
+    [2, 1],
+    [1, 0],
+    [1, 2],
+  ])
+    x.drawImage(d, i, j);
+  x.drawImage(w, 1, 1);
+  x.drawImage(t, 0, 1, 219, 39, 1, 2, 219, 39);
   return c;
 }
 async function go(fn) {
@@ -148,7 +163,7 @@ function titleScreen() {
   menuScene();
   show(d => {
     const l = logo(),
-      s = pxText('Pixel-Rallyespiel', 1, '#fff');
+      s = pxText('32-Bit-Pixelrallye', 1, '#fff');
     d.append(
       l,
       s,
@@ -383,8 +398,24 @@ let last = 0,
 function frame(now) {
   requestAnimationFrame(frame);
   if (window.__hold) return;
-  step(Math.min(0.05, (now - last) / 1000 || 0));
+  const ms = now - last;
+  step(Math.min(0.05, ms / 1000 || 0));
   last = now;
+  autoDetail(ms);
+}
+/* Schafft das Handy über drei Sekunden keine 45 Bilder, wird das 3D-Bild eine Stufe gröber */
+let slowN = 0,
+  slowT = 0;
+function autoDetail(ms) {
+  if (G.mode !== 'race' || G.paused || G.t < 1 || ms > 250) return void (slowN = slowT = 0);
+  slowN++;
+  slowT += ms;
+  if (slowT < 3000) return;
+  if (slowT / slowN > 22 && VIEW.gH > 170) {
+    VIEW.grob = (VIEW.grob || 0) + 1;
+    layout();
+  }
+  slowN = slowT = 0;
 }
 function step(dt) {
   if (gl.isContextLost()) return;
@@ -410,7 +441,7 @@ if (!gl) {
   });
   glc.addEventListener('webglcontextrestored', () => {
     world = null;
-    for (const k in roadT) delete roadT[k];
+    for (const o of [roadT, TEX]) for (const k in o) delete o[k];
     const m = G.mode,
       s = G.stage;
     assets();
