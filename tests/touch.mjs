@@ -190,16 +190,24 @@ async function drift() {
         locate = () => ({ ...flat, surf });
         const c = { ...newCar(world.T, 300, 0, CARS[0]), x: 0, y: 0, z: 0, h: 0, vz: 28, v: 28, surf },
           go = (sec, steer, gas, brake) => {
-            for (let i = 0; i < sec * 120; i++) stepCar(world.T, c, { steer, gas, brake }, 1 / 120);
+            for (let i = 0; i < sec * 120; i++) {
+              const h = c.h;
+              stepCar(world.T, c, { steer, gas, brake }, 1 / 120);
+              const rate = wrapA(c.h - h) * 120;
+              jerk = Math.max(jerk, Math.abs(rate - last));
+              last = rate;
+            }
           };
+        let jerk = 0,
+          last = 0;
         go(1, dir, 1, 0);
         const grip = c.drift;
         go(0.12, dir, 1, 1);
         go(2, dir, 1, 0);
         const held = c.drift * c.beta,
           speed = Math.hypot(c.vx, c.vz);
-        go(1, 0, 1, 0);
-        out.push({ surf, dir, grip, held, speed, after: c.drift, slip: Math.abs(c.slip), yaw: Math.abs(c.yaw) });
+        go(1.2, 0, 1, 0);
+        out.push({ surf, dir, grip, held, speed, after: c.drift, slip: Math.abs(c.slip), yaw: Math.abs(c.yaw), jerk });
       }
     return out;
   });
@@ -207,6 +215,7 @@ async function drift() {
     const m = JSON.stringify(r);
     assert.equal(r.grip, 0, 'Drift ohne Bremse: ' + m);
     assert.ok(r.held * r.dir > 0.4 && r.held * r.dir < 0.8, 'Drift hält nicht: ' + m);
+    assert.ok(r.jerk < 0.25, 'Drift ruckt: ' + m);
     assert.ok(r.speed > 18, 'Drift bremst zu stark: ' + m);
     assert.ok(r.after === 0 && r.slip < 1.5 && r.yaw < 0.1, 'Drift nicht abgefangen: ' + m);
   }

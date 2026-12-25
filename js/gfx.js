@@ -70,9 +70,15 @@ const mesh = (data, usage) => {
   if (data) fill(m, data, usage || gl.STATIC_DRAW);
   return m;
 };
+let scratch = new Float32Array(FL * 6 * 512);
 function fill(m, data, usage) {
   gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
-  gl.bufferData(gl.ARRAY_BUFFER, data instanceof Float32Array ? data : new Float32Array(data), usage);
+  if (usage === gl.DYNAMIC_DRAW) {
+    /* jedes Bild derselbe Speicher, damit im Rennen keine Aufräumpausen entstehen */
+    if (scratch.length < data.length) scratch = new Float32Array(data.length * 1.5);
+    scratch.set(data);
+    gl.bufferData(gl.ARRAY_BUFFER, scratch.subarray(0, data.length), usage);
+  } else gl.bufferData(gl.ARRAY_BUFFER, data instanceof Float32Array ? data : new Float32Array(data), usage);
   m.n = data.length / FL;
 }
 const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);

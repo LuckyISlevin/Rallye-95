@@ -403,19 +403,28 @@ function frame(now) {
   last = now;
   autoDetail(ms);
 }
-/* Schafft das Handy über drei Sekunden keine 45 Bilder, wird das 3D-Bild eine Stufe gröber */
+/* Schafft das Handy über drei Sekunden keine 45 Bilder, wird das 3D-Bild eine Stufe gröber.
+   Bringt das nichts, bremst etwas anderes (etwa der Stromsparmodus): dann zurück und nicht weiter probieren */
 let slowN = 0,
-  slowT = 0;
+  slowT = 0,
+  before = 0,
+  settled = false;
 function autoDetail(ms) {
-  if (G.mode !== 'race' || G.paused || G.t < 1 || ms > 250) return void (slowN = slowT = 0);
+  if (settled || G.mode !== 'race' || G.paused || G.t < 1 || ms > 250) return void (slowN = slowT = 0);
   slowN++;
   slowT += ms;
   if (slowT < 3000) return;
-  if (slowT / slowN > 22 && VIEW.gH > 170) {
+  const avg = slowT / slowN;
+  slowN = slowT = 0;
+  if (before && avg > before * 0.88) {
+    VIEW.grob--;
+    settled = true;
+    layout();
+  } else if (avg > 22 && VIEW.gH > 170) {
+    before = avg;
     VIEW.grob = (VIEW.grob || 0) + 1;
     layout();
-  }
-  slowN = slowT = 0;
+  } else before = 0;
 }
 function step(dt) {
   if (gl.isContextLost()) return;
@@ -425,11 +434,12 @@ function step(dt) {
     acc += dt;
     while (acc >= DT) {
       acc -= DT;
+      remember();
       tick(DT);
     }
   }
   if (G.mode === 'race' && !G.paused && !G.over) driveSound(soundState(dt));
-  render(dt);
+  renderBetween(dt, G.paused ? 1 : acc / DT);
   drawHud();
 }
 if (!gl) {

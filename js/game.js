@@ -22,6 +22,10 @@ function newCar(T, dist, lat, spec) {
     drift: 0 /* Richtung des Drifts: 1 = rechts, -1 = links */,
     beta: 0 /* Driftwinkel: Nase gegen Fahrtrichtung */,
     tap: 9 /* Sekunden seit dem Antippen der Bremse */,
+    bv: 0 /* Änderung von beta je Sekunde */,
+    turn: 0 /* Drehrate der Fahrtrichtung im Drift */,
+    into: 0,
+    hold: 1,
     coast: 0,
     driftT: 0,
     steer: 0,
@@ -47,30 +51,40 @@ function driftStart(c, inp, dt) {
   if (c.drift || c.air || c.v < 11 || !inp.gas || c.tap > 0.55 || Math.abs(inp.steer) < 0.35) return;
   c.drift = Math.sign(inp.steer);
   c.beta = c.drift * wrapA(Math.atan2(c.vx, c.vz) - c.h);
-  c.coast = c.driftT = 0;
+  /* mit der Drehung übernehmen, die das Auto gerade hat, damit nichts springt */
+  c.turn = c.yaw * c.drift;
+  c.bv = c.coast = c.driftT = 0;
+  c.into = c.k * c.drift;
+  c.hold = 1;
 }
 function stepDrift(c, inp, sf, dt) {
   const sp = c.spec,
-    into = c.k * c.drift /* 1 = voll in die Kurve, -1 = voll gegengelenkt */,
-    hold = clamp((into - 0.05) / 0.3, 0, 1);
+    ease = r => 1 - Math.exp(-dt * r);
+  /* into: 1 = voll in die Kurve, -1 = voll gegengelenkt. Geglättet, damit Sensorzittern nicht durchschlägt */
+  c.into += (c.k * c.drift - c.into) * ease(9);
   c.coast = inp.gas ? 0 : c.coast + dt;
-  const lost = c.coast > 0.25,
-    want = lost || into < 0.05 ? -0.06 : (0.2 + 0.4 * into) * hold;
+  c.hold += ((c.coast > 0.2 ? 0 : 1) - c.hold) * ease(4);
+  const into = c.into,
+    want = 0.6 * smooth(0, 0.8, into) * c.hold - 0.1 * smooth(0.12, -0.6, into) - 0.03;
+  /* Der Winkel folgt wie eine gedämpfte Feder: weich anlaufen, weich ankommen */
+  const w = into < 0 ? 7.5 : want < c.beta ? 6.5 : 5.5;
+  c.bv += (w * w * (want - c.beta) - 2 * w * c.bv) * dt;
+  c.beta += c.bv * dt;
   let v = Math.hypot(c.vx, c.vz),
     dir = Math.atan2(c.vx, c.vz);
-  c.beta += (want - c.beta) * (1 - Math.exp(-dt * (want > c.beta ? 4.2 : into < -0.15 ? 7 : 4.5)));
-  const turn = ((2.05 * sp.turn) / (1 + v / 33)) * (0.8 + 0.05 * sf.grip) * (0.1 + 1.12 * clamp(into, 0, 1)) + c.beta * 0.35,
+  const b = Math.max(0, c.beta),
+    turn = ((2.05 * sp.turn) / (1 + v / 33)) * (0.8 + 0.05 * sf.grip) * (0.05 + 1.17 * clamp(into, -0.2, 1)) + b * 0.35,
     vm = sp.vmax * sf.v * 0.97;
-  dir -= c.drift * turn * dt;
+  c.turn += (turn - c.turn) * ease(8);
+  dir -= c.drift * c.turn * dt;
   if (inp.gas) v += inp.gas * sp.acc * (v < vm ? 1 - v / (vm * 1.08) : -0.6) * dt;
-  v -= (1.2 + 9 * c.beta * c.beta + (inp.brake ? 13 : 0) + (inp.gas ? 0 : 2)) * dt;
-  const h = dir - c.drift * c.beta;
-  c.yaw += (-wrapA(h - c.h) / dt - c.yaw) * Math.min(1, dt * 12);
-  c.h = h;
+  v -= (1.2 + 9 * b * b + (inp.brake ? (inp.gas ? 7 : 14) : 0) + (inp.gas ? 0 : 2)) * dt;
+  c.h = dir - c.drift * c.beta;
+  c.yaw = c.drift * (c.turn + c.bv);
   c.vx = Math.sin(dir) * v;
   c.vz = Math.cos(dir) * v;
   c.driftT += dt;
-  if (v < 8 || c.beta < 0.03) c.drift = 0;
+  if (v < 8 || (c.driftT > 0.3 && c.beta < 0.03 && c.bv < 0.1)) c.drift = 0;
 }
 function stepCar(T, c, inp, dt) {
   const sp = c.spec,
@@ -412,7 +426,9 @@ function tick(dt) {
   /* Staub und Spuren */
   const q = Math.abs(P.slip);
   if (!P.air && P.v > 6) {
-    P.dd = (P.dd || 0) + dt * (P.surf === 'asphalt' && Math.abs(P.lat) < HW ? (q > 5 ? 14 + q * 2 : 0) : 12 + q * 4);
+    P.dd =
+      (P.dd || 0) +
+      dt * (P.surf === 'asphalt' && Math.abs(P.lat) < HW ? (q > 5 ? 14 + Math.min(q, 8) : 0) : 12 + Math.min(q, 8) * 2.2);
     while (P.dd > 1) {
       P.dd--;
       dust(P, 1);
@@ -568,7 +584,7 @@ function dust(c, n) {
       c: col.map(v => lerp(v, 1, 0.18 + Math.random() * 0.22)),
     });
   }
-  if (parts.length > 170) parts.splice(0, parts.length - 170);
+  if (parts.length > 110) parts.splice(0, parts.length - 110);
 }
 
 /* ---------- Zeichnen ---------- */
@@ -612,6 +628,31 @@ function drawCar(m, tex, c, steer) {
   for (const x of [-0.8, 0.8])
     for (const z of [1.3, -1.28]) draw(wheelM, tex, mul(M, model(x, 0.33, z, z > 0 ? -steer * 0.45 : 0, -c.wheel)));
 }
+/* Gerechnet wird in festen Schritten, gezeigt der Stand dazwischen. Sonst springt das Bild,
+   sobald Bildfolge und Rechenschritte nicht genau aufgehen */
+const SHOWN = ['x', 'y', 'z', 'dist', 'lat', 'v', 'vx', 'vz', 'pitch', 'roll', 'slip'];
+function remember() {
+  for (const c of [P, ...rivals]) {
+    const o = (c.old ||= {});
+    for (const k of SHOWN) o[k] = c[k];
+    o.h = c.h;
+  }
+}
+function renderBetween(dt, t) {
+  const cars = [P, ...rivals].filter(c => c.old && c.x != null && Math.hypot(c.x - c.old.x, c.z - c.old.z) < 2),
+    now = cars.map(c => {
+      const n = { h: c.h },
+        o = c.old;
+      for (const k of SHOWN) {
+        n[k] = c[k];
+        if (o[k] != null && c[k] != null) c[k] = lerp(o[k], c[k], t);
+      }
+      c.h = o.h + wrapA(c.h - o.h) * t;
+      return n;
+    });
+  render(dt);
+  cars.forEach((c, i) => Object.assign(c, now[i]));
+}
 function render(dt) {
   const { gW: W, gH: H } = VIEW,
     T = world.T,
@@ -624,8 +665,9 @@ function render(dt) {
   let ex, ey, ez, lx, ly, lz;
   const race = G.mode === 'race' && !G.over;
   if ((race && G.t > -3) || (race && cam.init && false)) {
+    cam.f = lerp(cam.f ?? 0.5, P.drift ? 0.72 : 0.5, Math.min(1, dt * 3));
     const vh = P.v > 4 ? Math.atan2(P.vx, P.vz) : P.h,
-      th = P.h + clamp(wrapA(vh - P.h), -0.7, 0.7) * (P.drift ? 0.72 : 0.5);
+      th = P.h + clamp(wrapA(vh - P.h), -0.7, 0.7) * cam.f;
     if (cam.init) {
       cam.h = th;
       cam.init = false;
@@ -767,9 +809,11 @@ function render(dt) {
   for (const k in world.light) gl.uniform3fv(CU[k], world.light[k]);
   const own = CARS.indexOf(P.spec),
     lamps = c => gl.uniform2f(CU.Z, c.inp?.brake ? 1 : st.night ? 0.45 : 0, st.night ? 1 : 0.25);
+  const wh = P.drift ? -P.drift * P.beta * 1.6 + P.steer * 0.4 : P.steer;
+  P.wh = lerp(P.wh ?? 0, wh, Math.min(1, dt * 12));
   if (!hood) {
     lamps(P);
-    drawCar(carM[own], carT[own], P, P.drift ? -P.drift * P.beta * 1.6 + P.steer * 0.4 : P.steer);
+    drawCar(carM[own], carT[own], P, P.wh);
   }
   for (const r of seen) {
     lamps(r);
@@ -777,7 +821,7 @@ function render(dt) {
   }
   use(prog, U);
   /* Durchscheinendes: Schatten, Reifenspuren, Rauch, Flocken */
-  const a = [],
+  const a = (((render.a ||= []).length = 0), render.a),
     blk = [0.07, 0.05, 0.09],
     mark = st.boden === 'schnee' ? [0.3, 0.38, 0.6] : blk;
   for (const [m, k] of skids)
@@ -822,7 +866,7 @@ function render(dt) {
       const px = ex + mod(hash(i, 1) * B + t * 1.6 - ex, B) - B / 2,
         pz = ez + mod(hash(i, 2) * B + t * 0.9 - ez, B) - B / 2,
         py = ey + mod(hash(i, 3) * 14 - t * (2.4 + hash(i, 4)) - ey, 14) - 7;
-      board(a, px, py, pz, 0.07, 0.07, SPR.white, W3, 0.85);
+      if (Math.hypot(px - ex, pz - ez) > 2.5) board(a, px, py, pz, 0.07, 0.07, SPR.white, W3, 0.85);
     }
   }
   gl.enable(gl.BLEND);
