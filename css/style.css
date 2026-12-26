@@ -153,3 +153,19 @@ button:focus-visible {
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* Vorhang, solange die Bilder einer Etappe laden */
+#lade {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: calc(var(--u) * 26);
+  background: #1b1420;
+  opacity: 0;
+  transition: opacity 0.4s steps(6);
+  pointer-events: none;
+}
+#lade.an {
+  opacity: 1;
+  transition: none;
+}

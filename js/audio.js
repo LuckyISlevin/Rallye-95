@@ -88,6 +88,15 @@ function audioInit() {
   w.connect(wg);
   w.start();
   SND.whistle = { g: wg.gain, f: w.frequency };
+  /* Geradverzahntes Getriebe: singt mit dem Tempo, unter Last lauter */
+  const z = c.createOscillator();
+  z.type = 'sawtooth';
+  z.frequency.value = 300;
+  const zg = G(0, SND.sfx),
+    zf = filt('bandpass', 900, 3, zg);
+  z.connect(zf);
+  z.start();
+  SND.gears = { g: zg.gain, f: z.frequency, b: zf.frequency };
   /* Rauschquellen für Untergrund, Reifen, Bande, Fahrtwind und Publikum */
   const loop = (ty, f, q) => {
     const g = G(0, SND.sfx),
@@ -95,6 +104,7 @@ function audioInit() {
     play(nb, b);
     return { g: g.gain, f: b.frequency };
   };
+  SND.intake = loop('bandpass', 700, 1.4);
   SND.ground = loop('bandpass', 900, 0.6);
   SND.stones = loop('highpass', 4200, 0.7);
   SND.tyre = loop('bandpass', 1150, 11);
@@ -109,12 +119,12 @@ function audioInit() {
 function engineLoop(c, load) {
   const sr = c.sampleRate,
     per = Math.round(sr / 100),
-    pulses = 32,
+    pulses = 96,
     n = per * pulses,
     b = c.createBuffer(1, n, sr),
     d = b.getChannelData(0);
   for (let k = 0; k < pulses; k++) {
-    const amp = [1, 0.72, 0.9, 0.64][k % 4] * (load ? 0.9 + Math.random() * 0.2 : 0.5 + Math.random() * 0.9),
+    const amp = [1, 0.72, 0.9, 0.64][k % 4] * (load ? 0.82 + Math.random() * 0.36 : 0.5 + Math.random() * 0.9),
       off = Math.round(per * (k + (k % 2 ? 0.07 : 0)));
     let lp = 0;
     for (let i = 0; i < per * 3; i++) {
@@ -124,7 +134,9 @@ function engineLoop(c, load) {
       d[(off + i) % n] +=
         amp *
         (Math.sin(t * 6.2832 * 118) * Math.exp(-t * 170) +
-          Math.sin(t * 6.2832 * 390 + 0.6) * Math.exp(-t * 260) * (load ? 0.75 : 0.3) +
+          Math.sin(t * 6.2832 * 62) * Math.exp(-t * 95) * 0.55 +
+          Math.sin(t * 6.2832 * 390 + 0.6) * Math.exp(-t * 260) * (load ? 0.7 : 0.3) +
+          Math.sin(t * 6.2832 * 870) * Math.exp(-t * 520) * (load ? 0.4 : 0.1) +
           lp * Math.exp(-t * 420) * (load ? 0.9 : 0.35));
     }
   }
@@ -186,14 +198,14 @@ const jingle = (notes, ty, v, iv = 7) => {
   }
 };
 const SFX = {
-  beep: hi => tone(hi ? 1046 : 523, hi ? 0.6 : 0.2, 'square', 0.16),
+  beep: hi => tone(hi ? 1046 : 523, hi ? 0.6 : 0.2, 'sine', 0.3),
   low: () => {
-    tone(1318, 0.07, 'square', 0.13);
-    tone(1318, 0.07, 'square', 0.13, 0.11);
+    tone(1318, 0.09, 'sine', 0.22);
+    tone(1318, 0.09, 'sine', 0.22, 0.12);
   },
   ui: () => {
-    tone(660, 0.05, 'square', 0.09);
-    tone(990, 0.07, 'square', 0.09, 0.045);
+    hiss(0.02, 2600, 0.16, 'bandpass', 0, null, 2);
+    tone(420, 0.035, 'triangle', 0.16, 0, 300);
   },
   /* Aufprall: dumpfer Schlag, Blech, Splitter */
   bump: v => {
@@ -218,8 +230,8 @@ const SFX = {
         [83, 0.08],
         [88, 0.26],
       ],
-      'square',
-      0.1,
+      'sine',
+      0.17,
       4,
     ),
   lap: () =>
@@ -231,23 +243,27 @@ const SFX = {
         [83, 0.09],
         [86, 0.3],
       ],
-      'square',
-      0.1,
+      'sine',
+      0.17,
       4,
     ),
   pass: () => {
-    tone(784, 0.07, 'square', 0.1);
-    tone(1175, 0.16, 'square', 0.1, 0.07);
+    tone(784, 0.2, 'sine', 0.13);
+    tone(1175, 0.4, 'sine', 0.13, 0.09);
   },
-  lost: () => tone(440, 0.2, 'square', 0.08, 0, 294),
+  lost: () => tone(392, 0.28, 'sine', 0.14, 0, 294),
   /* Gas weg: Ladedruck entweicht, dazu Fehlzündungen */
   turbo: () => {
     hiss(0.26, 5200, 0.13, 'bandpass', 0, 1700, 2.2);
     for (let i = 0, t = 0.09; i < 1 + Math.random() * 3; i++, t += 0.05 + Math.random() * 0.09) SFX.pop(t);
   },
-  pop: (t = 0) => {
-    hiss(0.05, 1500, 0.32, 'lowpass', t);
-    tone(150, 0.06, 'square', 0.12, t, 60);
+  pop: (t = 0, k = 1) => {
+    hiss(0.05, 1500, 0.32 * k, 'lowpass', t);
+    tone(150, 0.06, 'square', 0.12 * k, t, 60);
+  },
+  stone: k => {
+    hiss(0.018 + k * 0.02, 1500 + Math.random() * 3200, 0.17 * k, 'bandpass', 0, null, 3);
+    if (k > 0.6) tone(260 + Math.random() * 380, 0.05, 'triangle', 0.07 * k, 0, 180);
   },
   shift: up => {
     hiss(0.05, 2400, 0.07, 'bandpass');
@@ -267,8 +283,8 @@ const SFX = {
         [83, 0.18],
         [86, 0.8],
       ],
-      'square',
-      0.12,
+      'triangle',
+      0.2,
       -5,
     ),
   lose: () =>
@@ -291,7 +307,21 @@ function driveSound(s) {
   const t = SND.ctx.currentTime,
     set = (p, v, k = 0.04) => p.setTargetAtTime(v, t, k);
   if (!s) {
-    for (const k of ['load', 'lift', 'rival', 'whistle', 'ground', 'stones', 'tyre', 'tyre2', 'scrape', 'wind', 'crowd'])
+    for (const k of [
+      'load',
+      'lift',
+      'rival',
+      'whistle',
+      'gears',
+      'intake',
+      'ground',
+      'stones',
+      'tyre',
+      'tyre2',
+      'scrape',
+      'wind',
+      'crowd',
+    ])
       set(SND[k].g, 0, 0.08);
     ENG.boost = 0;
     return;
@@ -316,6 +346,16 @@ function driveSound(s) {
   set(SND.lift.f, 500 + rpm * 1300);
   set(SND.whistle.f, 2600 + ENG.boost * 3600);
   set(SND.whistle.g, ENG.boost * ENG.boost * 0.011);
+  set(SND.gears.f, 190 + speed * 33 * [0, 1.5, 1.25, 1.1, 1, 0.92][gear], 0.03);
+  set(SND.gears.b, 500 + speed * 52, 0.05);
+  set(SND.gears.g, clamp(speed / 14, 0, 1) * (on ? 0.034 : 0.02), 0.05);
+  set(SND.intake.f, 420 + rpm * 1500);
+  set(SND.intake.g, on * (0.05 + rpm * 0.13), 0.04);
+  /* Schubbetrieb: Es brabbelt und knallt im Auspuff */
+  if (!gas && rpm > 0.5 && speed > 9 && Math.random() < dt * 7) SFX.pop(0, 0.5);
+  /* Steine schlagen an Radhaus und Unterboden */
+  if ((surf === 'schotter' || surf === 'rand') && Math.random() < dt * (speed * 0.32 + slip * 1.6))
+    SFX.stone(0.25 + Math.random() * 0.75);
   const sl = clamp((slip - 1.2) / 8, 0, 1),
     sp = clamp(speed / 50, 0, 1),
     hard = surf === 'asphalt',

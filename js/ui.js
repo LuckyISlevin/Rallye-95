@@ -4,7 +4,7 @@ const ui = $('ui');
 function btn(label, fn, o = {}) {
   const b = document.createElement('button');
   b.type = 'button';
-  b.setAttribute('aria-label', norm(label) === label ? label : label);
+  b.setAttribute('aria-label', label);
   b.append(pxText(label, o.k || 1, o.col || '#fff'));
   if (o.go) b.className = 'go';
   b.addEventListener('click', () => {
@@ -97,6 +97,18 @@ const hintBox = () => {
   hintEl.style.minHeight = 'calc(var(--u)*8)';
   return hintEl;
 };
+/* Farbverlauf in festen Stufen */
+const shade = (c, f) => c.map(v => v * f);
+const ramp = (cols, n = 9) => {
+  const c = cols.map(rgb),
+    out = [];
+  for (let i = 0; i < n; i++) {
+    const f = (i / (n - 1)) * (c.length - 1),
+      k = Math.min(c.length - 2, f | 0);
+    out.push(blend(c[k], c[k + 1], f - k));
+  }
+  return t => out[clamp(Math.round(t * (n - 1)), 0, n - 1)];
+};
 function logo() {
   const c = canvas(220, 40),
     x = c.getContext('2d');
@@ -163,7 +175,7 @@ function titleScreen() {
   menuScene();
   show(d => {
     const l = logo(),
-      s = pxText('32-Bit-Pixelrallye', 1, '#fff');
+      s = pxText('Pixelrallye in fünf Etappen', 1, '#fff');
     d.append(
       l,
       s,
@@ -394,11 +406,22 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Hauptschleife ---------- */
 let last = 0,
-  acc = 0;
+  acc = 0,
+  wartet = false;
+/* Solange die Fotos einer Etappe noch laden, liegt ein ruhiges Bild darüber und der Start wartet.
+   Bei schlechtem Netz geht es nach zwölf Sekunden trotzdem los, die Bilder kommen dann nach */
+const vorhang = $('lade');
+vorhang.append(pxText('Etappe wird geladen', 1, '#b9a9d6'));
+function vorhangAuf(now) {
+  world.seit ??= now;
+  wartet = !world.fertig && now - world.seit < 12000;
+  vorhang.classList.toggle('an', wartet);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (window.__hold) return;
   const ms = now - last;
+  vorhangAuf(now);
   step(Math.min(0.05, ms / 1000 || 0));
   last = now;
   autoDetail(ms);
@@ -430,7 +453,7 @@ function step(dt) {
   if (gl.isContextLost()) return;
   checkFlip();
   readInput(dt);
-  if (!G.paused) {
+  if (!G.paused && !wartet) {
     acc += dt;
     while (acc >= DT) {
       acc -= DT;
@@ -443,7 +466,7 @@ function step(dt) {
   drawHud();
 }
 if (!gl) {
-  document.body.textContent = 'Dieses Spiel braucht WebGL. Bitte in einem aktuellen Browser öffnen.';
+  document.body.textContent = 'Dieses Spiel braucht WebGL 2. Das gibt es am iPhone ab iOS 15 und in jedem aktuellen Browser.';
 } else {
   glc.addEventListener('webglcontextlost', e => {
     e.preventDefault();
@@ -451,11 +474,9 @@ if (!gl) {
   });
   glc.addEventListener('webglcontextrestored', () => {
     world = null;
-    for (const o of [roadT, TEX]) for (const k in o) delete o[k];
-    const m = G.mode,
-      s = G.stage;
+    for (const k in BILD) delete BILD[k];
     assets();
-    buildWorld(s);
+    buildWorld(G.stage);
   });
   assets();
   layout();

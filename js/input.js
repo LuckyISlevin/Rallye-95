@@ -145,7 +145,7 @@ function layout() {
     W = Math.ceil((w * dpr) / k),
     H = Math.ceil((h * dpr) / k),
     /* Das 3D-Bild ist feiner als die Anzeigen darüber */
-    f = Math.max(1, Math.round((h * dpr) / 330)) + (VIEW.grob || 0);
+    f = Math.max(1, Math.round((h * dpr) / 300)) + (VIEW.grob || 0);
   VIEW.u = k / dpr;
   VIEW.gW = Math.ceil((w * dpr) / f);
   VIEW.gH = Math.ceil((h * dpr) / f);

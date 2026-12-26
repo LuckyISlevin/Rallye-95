@@ -29,7 +29,8 @@ await new Promise(r => server.once('listening', r));
 const url = `http://localhost:${server.address().port}/spiel/`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
-async function open(width, height, opt) {
+/* malen = false: Die Prüfung braucht kein Bild. Zeichnen ohne Grafikkarte würde sie nur bremsen */
+async function open(width, height, opt, malen = false) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   page.on('pageerror', e => {
     throw e;
@@ -47,6 +48,7 @@ async function open(width, height, opt) {
     };
   }, opt);
   await page.goto(url);
+  if (!malen) await page.evaluate(() => void (render = () => {}));
   return page;
 }
 
@@ -151,7 +153,7 @@ async function sound() {
 
 /* Jede Etappe vom Start bis ins Ziel: Restkilometer sinken, alle Checkpoints zählen, Bestzeit wird gespeichert */
 async function stages() {
-  const page = await open(844, 390, { lenk: 'tasten', copilot: 0 });
+  const page = await open(844, 390, { lenk: 'tasten', copilot: 0 }, true);
   const runs = await page.evaluate(() => {
     window.__auto = 1;
     return STAGES.map((st, i) => {
@@ -160,7 +162,7 @@ async function stages() {
         rising = 0;
       for (let n = 0; n < 120 * 200 && !G.over; n++) {
         __game.tick(1 / 120);
-        if (n % 1200 === 0) __game.step(1 / 60); // ab und zu auch zeichnen
+        if (n % 2400 === 0) __game.step(1 / 60); // ab und zu auch zeichnen
         const now = world.T.goal - P.s;
         if (now > left + 5) rising++;
         left = Math.min(left, now);
@@ -254,9 +256,24 @@ async function offline() {
     await navigator.serviceWorker.ready;
   });
   await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.reload(); // erst ein Seitenaufruf holt alle Bilder in den Speicher
+  await page.waitForFunction(async () => !!(await (await caches.open('rallye95')).match('bilder/himmel-polarnacht.png')), null, {
+    polling: 200,
+  });
   await page.context().setOffline(true);
   await page.reload();
-  assert.ok(await page.evaluate(() => !!__game.world));
+  const fehlt = await page.evaluate(async () => {
+    const warn = console.warn,
+      out = [];
+    console.warn = m => out.push(m);
+    for (let s = 0; s < 5; s++) {
+      buildWorld(s);
+      await world.da;
+    }
+    console.warn = warn;
+    return out;
+  });
+  assert.deepEqual(fehlt, [], 'Bilder fehlen ohne Netz');
   await page.close();
 }
 

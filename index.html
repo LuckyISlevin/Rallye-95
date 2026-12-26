@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rallye-95</title>
-<meta name="description" content="Pixel-Rallyespiel im Stil der 90er-Automaten: Lenken durch Neigen, Gas und Bremse per Touch, fünf Etappen, Zeitfahren und Meisterschaft.">
+<meta name="description" content="Pixel-Rallyespiel mit den Autos der 90er: Lenken durch Neigen, Gas und Bremse per Touch, fünf Etappen, Zeitfahren und Meisterschaft.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,9 +16,10 @@
 </head>
 <body>
 <div id="safe"></div>
-<main id="stage" aria-label="Rallye-95, Pixel-Rallyespiel">
+<main id="stage" aria-label="Rallye-95, Rallyespiel">
   <canvas id="gl"></canvas>
   <canvas id="hud" aria-hidden="true"></canvas>
+  <div id="lade" class="an" aria-hidden="true"></div>
   <div id="zones"></div>
   <div id="ui"></div>
   <div id="live" class="sr" aria-live="polite"></div>
@@ -28,12 +29,15 @@
 <script src="js/base.js"></script>
 <script src="js/stages.js"></script>
 <script src="js/track.js"></script>
-<script src="js/gfx.js"></script>
-<script src="js/atlas.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/dinge.js"></script>
+<script src="js/tafeln.js"></script>
+<script src="js/welt.js"></script>
 <script src="js/cars.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/input.js"></script>
 <script src="js/game.js"></script>
+<script src="js/bild.js"></script>
 <script src="js/update.js"></script>
 <script src="js/ui.js"></script>
 </body>
