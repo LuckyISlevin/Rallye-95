@@ -107,11 +107,28 @@ const schnee = (m, a = 0.05, b = 0.5, c = 0.28) => { m.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wN;varying vec3 wP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwN=normalize(mat3(modelMatrix)*normal);wP=(modelMatrix*vec4(position,1.)).xyz;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 wN;varying vec3 wP;').replace('#include <color_fragment>', `#include <color_fragment>\nfloat sn=smoothstep(${a.toFixed(2)},${b.toFixed(2)},abs(wN.y)+${c.toFixed(2)}*sin(wP.x*9.+wP.y*7.)*sin(wP.z*8.-wP.y*5.));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.9,.97),sn);`);
 }; m.customProgramCacheKey = () => 'schnee' + a + b + c; m.needsUpdate = true; };
-const fichte = (s, o = {}) => ez(pine, mix({ seed: s, branch: { children: { 0: 120 }, angle: { 1: 105 }, start: { 1: 0.1 }, length: { 0: 50, 1: 19 }, radius: { 0: 0.95 } }, leaves: { count: 34, size: 1.7, tint: 0x8fa07c } }, o));
+/* Fichten kommen aus demselben Baukasten wie im Spiel (js/baum.js), damit die Tafel in der Ferne zum Modell in der Nähe passt */
+const zweig = await new Promise(ok => { const b = [new Image(), new Image()]; let n = 0; b.forEach((i, k) => ((i.onload = () => { if (++n < 2) return;
+  const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 1024 }), x = c.getContext('2d', { willReadFrequently: true }), px = q => (x.clearRect(0, 0, 1024, 1024), x.drawImage(q, 0, 0), x.getImageData(0, 0, 1024, 1024));
+  const f = px(b[0]), a = px(b[1]); for (let i = 3; i < f.data.length; i += 4) f.data[i] = a.data[i - 1];
+  const t = new THREE.DataTexture(new Uint8Array(f.data.buffer), 1024, 1024); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; ok(t); }), (i.src = '/bilder/zweig' + (k ? '-a' : '') + '.webp'))); });
+const nadelbaum = (name, weiss) => {
+  let d = baumNetz(...BAUMART[name]);
+  /* Dreiecke von hinten nach vorn ordnen, die Tiefenprüfung greift im Bildspeicher mit Gleitkomma nicht verlässlich */
+  const dr = []; for (let i = 0; i < d.length; i += 33) dr.push(d.slice(i, i + 33));
+  d = dr.sort((a, b) => a[2] + a[13] + a[24] - b[2] - b[13] - b[24]).flat();
+  const g = new THREE.BufferGeometry(), n = d.length / 11, P = [], N = [], T = [];
+  for (let i = 0; i < n; i++) { const o = i * 11; P.push(d[o] * 40, d[o + 1] * 40, d[o + 2] * 40); T.push(d[o + 3], d[o + 4] * 0.5); N.push(d[o + 5], d[o + 6], d[o + 7]); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: zweig, alphaTest: 0.45, side: THREE.DoubleSide })), o = new THREE.Group();
+  /* Schnee liegt nur auf der Oberseite der Zweige */
+  if (weiss) { m.material.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <map_fragment>', 'diffuseColor*=texture2D(map,vMapUv+vec2(0.,(cross(dFdx(vViewPosition),dFdy(vViewPosition)).y>0.||vMapUv.x>.88)?.5:0.));'); }; m.material.customProgramCacheKey = () => 'weiss'; }
+  m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: zweig, alphaTest: 0.45 });
+  o.add(m); return o;
+};
 const DEF = {
-  fichte1: () => fichte(101), fichte2: () => fichte(2207, { branch: { children: { 0: 105 }, length: { 0: 56, 1: 16 } } }),
-  fichte3: () => fichte(977, { branch: { children: { 0: 96 }, start: { 1: 0.24 }, length: { 0: 52, 1: 21 } }, leaves: { tint: 0x9aa886 } }),
-  schneefichte1: [() => fichte(301), schnee], schneefichte2: [() => fichte(1501, { branch: { length: { 0: 56, 1: 16 } } }), schnee], schneefichte3: [() => fichte(777, { branch: { children: { 0: 100 }, length: { 1: 21 } } }), schnee],
+  fichte1: () => nadelbaum('fichte1'), fichte2: () => nadelbaum('fichte2'), fichte3: () => nadelbaum('fichte3'),
+  schneefichte1: () => nadelbaum('schneefichte1', 1), schneefichte2: () => nadelbaum('schneefichte2', 1), schneefichte3: () => nadelbaum('schneefichte3', 1),
   kiefer1: () => ez(pine, { seed: 511, branch: { levels: 2, children: { 0: 15, 1: 7 }, start: { 1: 0.66, 2: 0.3 }, angle: { 1: 62, 2: 48 }, length: { 0: 34, 1: 15, 2: 6 }, radius: { 0: 1.2 }, force: { strength: 0.012 } }, leaves: { count: 16, size: 2.5, tint: 0xa0b080 } }),
   kiefer2: () => ez(pine, { seed: 1213, branch: { levels: 2, children: { 0: 17, 1: 7 }, start: { 1: 0.7, 2: 0.3 }, angle: { 1: 70, 2: 50 }, length: { 0: 30, 1: 16, 2: 6 }, radius: { 0: 1.3 }, force: { strength: 0.012 } }, leaves: { count: 16, size: 2.5, tint: 0xa8b484 } }),
   birke1: () => ez(aspen, { seed: 18020, branch: { children: { 0: 26, 1: 5 }, start: { 1: 0.3 }, length: { 0: 46, 1: 11, 2: 8 }, angle: { 1: 55 } }, leaves: { type: 'ash', count: 13, size: 2.6, tint: 0xc8d88c } }),

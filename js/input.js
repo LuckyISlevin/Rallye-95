@@ -144,22 +144,23 @@ function layout() {
     k = Math.max(1, Math.round((h * dpr) / 232)),
     W = Math.ceil((w * dpr) / k),
     H = Math.ceil((h * dpr) / k),
-    /* Das 3D-Bild ist feiner als die Anzeigen darüber */
-    f = Math.max(1, Math.round((h * dpr) / 300)) + (VIEW.grob || 0);
+    /* Zeilen des 3D-Bilds: 720 sind auf dem Handy scharf genug, die Kanten sind schon geglättet */
+    zeilen = Math.min(720, h * dpr) * [1, 0.8, 0.64, 0.5][VIEW.grob || 0];
   VIEW.u = k / dpr;
-  VIEW.gW = Math.ceil((w * dpr) / f);
-  VIEW.gH = Math.ceil((h * dpr) / f);
+  VIEW.gW = Math.round((zeilen * w) / h);
+  VIEW.gH = Math.round(zeilen);
   VIEW.W = W;
   VIEW.H = H;
-  for (const [c, cw, ch, q] of [
-    [glc, VIEW.gW, VIEW.gH, f / dpr],
-    [hudC, W, H, VIEW.u],
-  ]) {
-    c.width = cw;
-    c.height = ch;
-    c.style.width = cw * q + 'px';
-    c.style.height = ch * q + 'px';
-  }
+  VIEW.k = k;
+  glc.width = VIEW.gW;
+  glc.height = VIEW.gH;
+  hudC.width = W * k;
+  hudC.height = H * k;
+  hud.setTransform(k, 0, 0, k, 0, 0);
+  glc.style.width = w + 'px';
+  glc.style.height = h + 'px';
+  hudC.style.width = W * VIEW.u + 'px';
+  hudC.style.height = H * VIEW.u + 'px';
   stage.style.setProperty('--u', VIEW.u + 'px');
   stage.style.setProperty('--sl', VIEW.sl + 'px');
   stage.style.setProperty('--sr', VIEW.sr + 'px');

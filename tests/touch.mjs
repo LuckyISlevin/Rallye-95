@@ -12,6 +12,8 @@ const types = {
   js: 'text/javascript',
   css: 'text/css',
   png: 'image/png',
+  webp: 'image/webp',
+  jpg: 'image/jpeg',
   webmanifest: 'application/manifest+json',
 };
 let serverVersion = null; // gesetzt = auf dem Server liegt schon ein neuerer Stand
@@ -257,7 +259,7 @@ async function offline() {
   });
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.reload(); // erst ein Seitenaufruf holt alle Bilder in den Speicher
-  await page.waitForFunction(async () => !!(await (await caches.open('rallye95')).match('bilder/himmel-polarnacht.png')), null, {
+  await page.waitForFunction(async () => !!(await (await caches.open('rallye95')).match('bilder/himmel-polarnacht.jpg')), null, {
     polling: 200,
   });
   await page.context().setOffline(true);

@@ -33,6 +33,7 @@ const HART = /fels|mensch|kaktus|kuh|ziege|kamel|hirsch/;
 function buildWorld(si) {
   if (world && world.si === si) return world;
   if (world) {
+    gl.deleteTexture(world.bergschatten);
     for (const t of [...world.tiles, ...world.fern]) for (const [m] of t.parts) gl.deleteBuffer(m.b);
     /* Bilder der alten Etappe freigeben, sonst läuft der Speicher am Handy voll */
     for (const k of ['himmel-' + world.st.id, 'tafel-' + world.st.id, `tafel-${world.st.id}-n`])
@@ -152,6 +153,7 @@ function buildWorld(si) {
           x: t.x,
           z: t.z,
           r: TILE * 0.71,
+          baeume: t.raw.tafel?.baeume || [],
           parts: Object.entries(t.raw).map(([k, a]) => [mesh(a), k]),
         })),
     };
@@ -180,6 +182,10 @@ function buildWorld(si) {
       h = HOCH[art] * k,
       hell = 0.86 + R() * 0.24,
       warm = HART.test(art) ? 1 : 0.94 + R() * 0.12;
+    /* Nadelbäume an der Strecke stehen zusätzlich als 3D-Modell bereit */
+    const modell = ziel.baeume && BAUMART[name];
+    if (modell)
+      ziel.baeume.push({ name, x, y, z, h, d: R() * TAU, hell: hell * 1.05, schnee: name.startsWith('schnee') ? 1 : 0 });
     board(
       ziel,
       x,
@@ -189,9 +195,42 @@ function buildWorld(si) {
       h,
       spiegel ? [u1, v0, u0, v1] : [u0, v0, u1, v1],
       [hell * warm, hell, hell / warm],
-      HART.test(art) ? 0 : 1,
+      HART.test(art) ? 0 : modell ? 2 : 1,
     );
   };
+  /* Felsblock als echtes Netz im Boden-Shader: bekommt damit Stein von allen Seiten und im Winter Schnee oben */
+  const FELS = [0, 1, 2, 3].map(k => felsNetz(st.seed + k * 31));
+  const block = (x, y, z, k) => {
+    const { p, n, f } = FELS[(R() * 4) | 0],
+      w = R() * TAU,
+      c = Math.cos(w),
+      s = Math.sin(w),
+      [a, b, d] = [k * (0.8 + R() * 0.6), k * (0.62 + R() * 0.5), k * (0.8 + R() * 0.6)],
+      ziel = bin('boden', x, z),
+      ecken = p.map((q, i) => {
+        const m = n[i],
+          N3 = [m[0] / a, m[1] / b, m[2] / d],
+          l = Math.hypot(...N3),
+          X = q[0] * a,
+          Z = q[2] * d,
+          o = [];
+        vtx(
+          o,
+          x + X * c + Z * s,
+          y + q[1] * b,
+          z - X * s + Z * c,
+          clamp(0.72 + q[1] * 0.6, 0.45, 1),
+          schneeWert(y),
+          [(N3[0] * c + N3[2] * s) / l, N3[1] / l, (-N3[0] * s + N3[2] * c) / l],
+          1,
+          1,
+          0,
+        );
+        return o;
+      });
+    for (const i of f) ziel.push(...ecken[i]);
+  };
+  const schneeWert = y => (st.schneegrenze ? smooth(st.schneegrenze - 7, st.schneegrenze + 9, y) : 0);
   const kleines = /busch|fels|dorn|kaktus/;
   const dunkel = (x, z, r, t) => {
     const a = Math.round((x - x0) / C),
@@ -204,8 +243,11 @@ function buildWorld(si) {
   const put = (art, x, z, k) => {
     const y = hAt(x, z);
     if (st.sea && y < st.sea + 0.6) return;
+    if (/fels/.test(art)) return block(x, y + 0.1, z, HOCH[art] * k * 0.62);
     if (art === 'fichte' && grenze(y, x)) art = 'schneefichte';
-    stelle(bin('tafel', x, z), art, x, y - (kleines.test(art) ? 0.12 : 0.35), z, k);
+    const ziel = bin('tafel', x, z);
+    ziel.baeume ||= [];
+    stelle(ziel, art, x, y - (kleines.test(art) ? 0.12 : 0.35), z, k);
     if (!kleines.test(art)) dunkel(x, z, 1, 0.045);
   };
   for (let i = 0; i < N; i++)
@@ -217,6 +259,20 @@ function buildWorld(si) {
           z = T.z[i] + Math.sin(T.h[i]) * lat * q + (R() - 0.5) * 4;
         if (far(x, z, LIM + (kleines.test(art) ? 2 : 3.6))) put(art, x, z, 0.72 + R() * 0.55);
       }
+  /* Felsgruppen am Hang */
+  for (let k = 0; k < (st.brocken || 0); k++) {
+    const i = 20 + ((R() * (N - 40)) | 0),
+      q = R() < 0.5 ? -1 : 1,
+      lat = LIM + 5 + R() * 26;
+    for (let m = 0; m < 3 + R() * 5; m++) {
+      const g = 1.2 + R() ** 2 * 4.2,
+        l = lat + g + (R() - 0.3) * 9,
+        x = T.x[i] - Math.cos(T.h[i]) * l * q + (R() - 0.5) * 12,
+        z = T.z[i] + Math.sin(T.h[i]) * l * q + (R() - 0.5) * 12,
+        y = hAt(x, z);
+      if (far(x, z, LIM + 2 + g * 1.4) && !(st.sea && y < st.sea)) block(x, y + g * 0.1, z, g);
+    }
+  }
   /* Boden */
   const HT = (i, j) => Hh[clamp(j, 0, nz) * (nx + 1) + clamp(i, 0, nx)],
     done = new Map();
@@ -337,6 +393,31 @@ function buildWorld(si) {
           }
       }
   }
+  /* Relief der Fahrbahn: Zwischen den Rillen liegt loses Material. Die Räder laufen auf Höhe 0 und sinken darin ein */
+  const tiefe = Array.from({ length: N }, (_, i) => {
+      let s = 0;
+      for (let k = -2; k <= 2; k++) s += BELAG[T.surf[clamp(i + k, 0, N - 1)]].tief || 0;
+      return s / 5;
+    }),
+    relief = (s, l) => {
+      const f = clamp(s / T.ds, 0, N - 1.001),
+        i = f | 0,
+        A = lerp(tiefe[i], tiefe[i + 1], f - i);
+      if (A <= 0) return 0;
+      const sp = l + Math.sin(s * 0.021) * 0.9 + Math.sin(s * 0.0073) * 0.8,
+        d1 = (Math.abs(sp) - 0.82) / 0.3,
+        d2 = (Math.abs(sp + 1.5) - 0.8) / 0.34,
+        spur = Math.min(1, Math.exp(-d1 * d1) + 0.6 * Math.exp(-d2 * d2)),
+        q = Math.abs(l),
+        n = noise(s * 0.9 + 3, l * 1.7) * 0.5 + 0.5,
+        rand = smooth(HW + 1.25, HW + 0.7, q),
+        /* Wall am Rand, vom Pflug und von den Autos aufgeworfen */
+        wall = A > 0.06 ? smooth(HW - 1.2, HW + 0.3, q) * (0.6 + n * 0.9) * 2.1 : 0;
+      return A * (1 - spur) * (0.55 + n * 0.6 + wall) * (0.15 + 0.85 * rand);
+    },
+    SPALTEN = [];
+  for (let l = -HW - 1.25; l < HW + 1.26; l += 0.39) SPALTEN.push(l);
+  SPALTEN[SPALTEN.length - 1] = HW + 1.25;
   /* Straße und Bankett */
   const RB = HW + 1.25,
     nrm = i => {
@@ -355,8 +436,9 @@ function buildWorld(si) {
       band = (ziel, l0, l1, y0, y1) => {
         const e = (k, l, y, n) => {
           const p = sideP(k, l, y),
-            ao = clamp(1 - Math.max(0, Math.abs(l) - LIM) * 0.05, 0.7, 1);
-          vtx(ziel, ...p, ao, schnee(p[1]) * (Math.abs(l) > HW ? 1 : 0), n, 1, l, k * T.ds);
+            ao = clamp(1 - Math.max(0, Math.abs(l) - LIM) * 0.05, 0.7, 1),
+            weg = ziel !== sk;
+          vtx(ziel, ...p, ao, schnee(p[1]) * (Math.abs(l) > HW ? 1 : 0), n, 1, weg ? l : 0, weg ? k * T.ds : 0);
         };
         e(i, l0, y0, na);
         e(i, l1, y1, na);
@@ -365,10 +447,49 @@ function buildWorld(si) {
         e(j, l1, y1, nb);
         e(j, l0, y0, nb);
       };
-    band(a, -HW, HW, 0, 0);
+    if (tiefe[i] + tiefe[j] > 0) {
+      /* Fahrbahn mit echten Spurrillen und, im Winter, Schneewällen am Rand */
+      const P0 = SPALTEN.map(l => sideP(i, l, edgeY(l))),
+        P1 = SPALTEN.map(l => sideP(j, l, edgeY(l)));
+      for (let m = 0; m < 2; m++) {
+        const reihe = f =>
+          SPALTEN.map((l, k) => {
+            const x = (i + f) * T.ds,
+              h = relief(x, l),
+              dl = (relief(x, l + 0.12) - relief(x, l - 0.12)) / 0.24,
+              ds = (relief(x + 0.4, l) - relief(x - 0.4, l)) / 0.8,
+              hd = T.h[i],
+              n = [
+                lerp(na[0], nb[0], f) + dl * Math.cos(hd) - ds * Math.sin(hd),
+                lerp(na[1], nb[1], f),
+                lerp(na[2], nb[2], f) - dl * Math.sin(hd) - ds * Math.cos(hd),
+              ],
+              w = Math.hypot(...n),
+              o = [];
+            vtx(
+              o,
+              lerp(P0[k][0], P1[k][0], f),
+              lerp(P0[k][1], P1[k][1], f) + h,
+              lerp(P0[k][2], P1[k][2], f),
+              1,
+              0,
+              n.map(v => v / w),
+              1,
+              l,
+              x,
+            );
+            return o;
+          });
+        const u = reihe(m / 2),
+          v = reihe((m + 1) / 2);
+        for (let k = 0; k < SPALTEN.length - 1; k++) a.push(...u[k], ...u[k + 1], ...v[k + 1], ...u[k], ...v[k + 1], ...v[k]);
+      }
+    } else {
+      band(a, -HW, HW, 0, 0);
+      for (const q of [-1, 1]) band(a, q * HW, q * RB, 0, edgeY(RB));
+    }
     for (const q of [-1, 1]) {
-      band(a, q * HW, q * RB, 0, edgeY(RB));
-      band(sk, q * RB, q * (LIM + 1), edgeY(RB), 0.28);
+      band(sk, q * RB, q * (LIM + 1), edgeY(RB) - (tiefe[i] ? 0.03 : 0), 0.28);
       band(sk, q * (LIM + 1), q * (LIM + 6), 0.28, -1.2);
     }
   }
@@ -454,6 +575,44 @@ function buildWorld(si) {
           latte(i, l - q * 0.08, y + hash(i, y * 9) * 0.05, 0.15, teil('holz', 0.02, 0.15), [0.9, 0.86, 0.8]);
       }
     }
+  /* Strommasten mit durchhängenden Leitungen auf einer Seite, im Winter dazu rote Schneestangen */
+  if (st.masten) {
+    const q = st.masten,
+      l = LIM + 7,
+      m = [];
+    for (let i = 6; i < N - 2; i += 11) {
+      const p = sideP(i, q * l, 0);
+      if (!far(p[0], p[2], LIM + 4)) {
+        m.push(null);
+        continue;
+      }
+      const y = hAt(p[0], p[2]) - 0.6,
+        h = T.h[i],
+        c = [0.5, 0.42, 0.36];
+      box(p[0], y, p[2], h, 0.26, 9.6, 0.26, teil('holz', 0, 0.2), c);
+      box(p[0], y + 8.4, p[2], h, 2.6, 0.16, 0.16, teil('holz', 0, 0.1), c);
+      box(p[0], y + 7.6, p[2], h, 1.7, 0.13, 0.13, teil('holz', 0, 0.1), c);
+      m.push([1.2, 0.5, -0.5, -1.2].map(a => [p[0] - Math.cos(h) * a, y + 8.66, p[2] + Math.sin(h) * a]));
+    }
+    for (let k = 0; k < m.length - 1; k++) {
+      if (!m[k] || !m[k + 1]) continue;
+      for (let a = 0; a < 4; a++)
+        for (let j = 0; j < 7; j++) {
+          const D = t => [0, 1, 2].map(n => lerp(m[k][a][n], m[k + 1][a][n], t) - (n === 1 ? 4.4 * t * (1 - t) : 0)),
+            A = D(j / 7),
+            B2 = D((j + 1) / 7);
+          quad(pv(A[0], A[2]), A, B2, [B2[0], B2[1] + 0.035, B2[2]], [A[0], A[1] + 0.035, A[2]], DUV.weiss, [0.03, 0.03, 0.035]);
+        }
+    }
+  }
+  if (st.stangen)
+    for (let i = 4; i < N - 2; i += 7)
+      for (const q of [-1, 1]) {
+        const p = sideP(i, q * (HW + 1.5), 0);
+        box(p[0], p[1] - 0.2, p[2], T.h[i], 0.07, 1.15, 0.07, DUV.weiss, [0.75, 0.05, 0.04]);
+        box(p[0], p[1] + 0.95, p[2], T.h[i], 0.075, 0.22, 0.075, DUV.weiss, [0.9, 0.9, 0.9]);
+        box(p[0], p[1] + 1.17, p[2], T.h[i], 0.07, 0.5, 0.07, DUV.weiss, [0.75, 0.05, 0.04]);
+      }
   const crowd = [];
   const fans = (i, q, n) => {
     crowd.push((i + n / 2) * T.ds);
@@ -568,8 +727,37 @@ function buildWorld(si) {
     [ga, gb, gc] = st.flaechen;
   const sonneBei = (a, e) => [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
   SUN = sonneBei(az, el);
+  /* Höhe, bis zu der jeder Ort im Schatten eines Hügels liegt: dem Boden Richtung Sonne folgen */
+  const sH = new Float32Array(Hh.length),
+    [lx, ly, lz] = SUN,
+    lw = Math.hypot(lx, lz) || 1,
+    steig = ly / lw;
+  for (let j = 0; j <= nz; j++)
+    for (let i = 0; i <= nx; i++) {
+      const x = x0 + i * C,
+        z = z0 + j * C;
+      let m = -500;
+      for (let d = 9; d < 330; d *= 1.17) {
+        const px = x + (lx / lw) * d,
+          pz = z + (lz / lw) * d;
+        if (px < x0 || pz < z0 || px > x0 + nx * C || pz > z0 + nz * C) break;
+        m = Math.max(m, hAt(px, pz) - d * steig);
+      }
+      sH[j * (nx + 1) + i] = m;
+    }
+  const bergschatten = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, bergschatten);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, nx + 1, nz + 1, 0, gl.RED, gl.FLOAT, sH);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
   world = {
     si,
+    bergschatten,
+    schattenLage: [x0 - C / 2, z0 - C / 2, 1 / ((nx + 1) * C), 1 / ((nz + 1) * C)],
+    relief,
     crowd,
     st,
     T,
@@ -593,6 +781,7 @@ function buildWorld(si) {
     ...world.boden,
     ...Object.values(world.belag).flat(),
     ...(world.wasser ? [world.wasser] : []),
+    ...(world.tiles.some(t => t.baeume.length) ? [mitDeckung('zweig')] : []),
   ];
   const w = world;
   world.da = Promise.all(world.bilder.map(b => b.da)).then(() => (w.fertig = true));
@@ -600,9 +789,85 @@ function buildWorld(si) {
 }
 /* Aussehen der Beläge: Bild, Maßstab, Glanz, Pfützen, Markierung, Tiefe der Spurrillen */
 const BELAG = {
-  schotter: { bild: 'schotter', ro: [3.4, 0, 0, 0], hell: 0.8, rille: 0.75 },
+  schotter: { bild: 'schotter', ro: [3.4, 0, 0, 0], hell: 0.62, rille: 0.75, tief: 0.035 },
   asphalt: { bild: 'asphalt', ro: [3, 0.16, 0, 1], rille: 0 },
-  matsch: { bild: 'matsch', ro: [4.2, 0.18, 0.85, 0], rille: 0.9 },
-  schnee: { bild: 'schneefahrbahn', ro: [5, 0.1, 0, 0], rille: 0.55 },
+  matsch: { bild: 'matsch', ro: [4.2, 0.18, 0.85, 0], rille: 0.9, tief: 0.07 },
+  schnee: { bild: 'schneefahrbahn', ro: [5, 0.1, 0, 0], rille: 0.4, tief: 0.13, grund: 0.95 },
   eis: { bild: 'eis', ro: [7, 0.6, 0, 0], rille: 0.1 },
 };
+/* Felsblock: Kugel aus Dreiecken, mit Rauschen verformt und an Ebenen abgeschnitten, damit Kanten entstehen */
+function felsNetz(seed) {
+  const R = rng(seed),
+    p = [],
+    f = [],
+    t = (1 + Math.sqrt(5)) / 2;
+  for (const [a, b] of [
+    [-1, t],
+    [1, t],
+    [-1, -t],
+    [1, -t],
+  ])
+    p.push([a, b, 0], [0, a, b], [b, 0, a]);
+  /* Seiten des Ikosaeders: je drei Ecken mit Abstand 2 */
+  for (let i = 0; i < 12; i++)
+    for (let j = i + 1; j < 12; j++)
+      for (let k = j + 1; k < 12; k++) {
+        const d = (a, b) => Math.hypot(p[a][0] - p[b][0], p[a][1] - p[b][1], p[a][2] - p[b][2]);
+        if (d(i, j) < 2.1 && d(j, k) < 2.1 && d(i, k) < 2.1) f.push([i, j, k]);
+      }
+  let g = f;
+  for (let n = 0; n < 2; n++) {
+    const mitte = new Map(),
+      m = (a, b) => {
+        const k = Math.min(a, b) * 9999 + Math.max(a, b);
+        if (!mitte.has(k)) mitte.set(k, p.push(p[a].map((v, q) => (v + p[b][q]) / 2)) - 1);
+        return mitte.get(k);
+      };
+    g = g.flatMap(([a, b, c]) => {
+      const x = m(a, b),
+        y = m(b, c),
+        z = m(c, a);
+      return [
+        [a, x, z],
+        [x, b, y],
+        [z, y, c],
+        [x, y, z],
+      ];
+    });
+  }
+  const ebenen = Array.from({ length: 9 }, () => {
+    const a = R() * TAU,
+      y = R() * 1.6 - 0.6,
+      r = Math.sqrt(Math.max(0, 1 - y * y));
+    return [Math.cos(a) * r, y, Math.sin(a) * r, 0.62 + R() * 0.25];
+  });
+  const q = p.map(v => {
+    const l = Math.hypot(...v);
+    v = v.map(x => x / l);
+    let r = 1 + noise(v[0] * 1.7 + seed, v[1] * 1.7 + v[2] * 2.3) * 0.22;
+    for (const e of ebenen) {
+      const d = v[0] * e[0] + v[1] * e[1] + v[2] * e[2];
+      if (d > 0.05) r = Math.min(r, e[3] / d);
+    }
+    r *= 1 + noise(v[0] * 5 + seed, v[1] * 5 - v[2] * 6) * 0.06;
+    return v.map(x => x * r);
+  });
+  const n = q.map(() => [0, 0, 0]),
+    liste = [];
+  for (let [a, b, c] of g) {
+    const e = [0, 1, 2].map(k => q[b][k] - q[a][k]),
+      h = [0, 1, 2].map(k => q[c][k] - q[a][k]);
+    let m = [e[1] * h[2] - e[2] * h[1], e[2] * h[0] - e[0] * h[2], e[0] * h[1] - e[1] * h[0]];
+    if (m[0] * q[a][0] + m[1] * q[a][1] + m[2] * q[a][2] < 0) m = m.map(v => -v);
+    for (const i of [a, b, c]) for (let k = 0; k < 3; k++) n[i][k] += m[k];
+    liste.push(a, b, c);
+  }
+  return {
+    p: q,
+    f: liste,
+    n: n.map(v => {
+      const l = Math.hypot(...v) || 1;
+      return v.map(x => x / l);
+    }),
+  };
+}

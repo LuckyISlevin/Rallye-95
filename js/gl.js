@@ -16,7 +16,7 @@ uniform mat4 V,M;out vec3 P;`;
 const FKOPF = `#version 300 es
 precision highp float;precision highp sampler2DShadow;
 in vec3 P;out vec4 Z;
-uniform vec3 E,SD,SC,AU,AH,AD,H;uniform vec4 FO,L;uniform float X,DR;uniform mat4 SM;uniform sampler2D EN,SR,PL;uniform sampler2DShadow SH;uniform vec4 WI,PS,PE;uniform vec3 IR;uniform float SP;
+uniform vec3 E,SD,SC,AU,AH,AD,H;uniform vec4 FO,L;uniform float X,DR;uniform mat4 SM;uniform sampler2D EN,SR,PL;uniform sampler2DShadow SH;uniform vec4 WI,PS,PE;uniform vec3 IR;uniform float SP;uniform sampler2D SB;uniform vec4 SK4;
 vec3 lin(vec3 c){return c*(c*(c*.305306+.682171)+.012523);}
 vec2 rund(vec3 d){return vec2(DR-atan(d.x,d.z)*.1591549,.5-asin(clamp(d.y,-1.,1.))*.3183099);}
 vec3 umgebung(vec3 d,float l){return textureLod(EN,rund(d),l).rgb;}
@@ -25,7 +25,9 @@ float zuf(vec2 i){vec3 q=fract(vec3(i.xyx)*.1031);q+=dot(q,q.yzx+33.33);return f
 float rau1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(zuf(i),zuf(i+vec2(1,0)),f.x),mix(zuf(i+vec2(0,1)),zuf(i+vec2(1,1)),f.x),f.y);}
 float rauschen(vec2 p){float a=0.,g=.5;for(int i=0;i<4;i++){a+=rau1(p)*g;p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;g*=.5;}return a/.9375;}
 /* Wolkenschatten ziehen mit dem Wind über das Land */
-float wolken(vec3 q){return WI.z<=0.?1.:1.-WI.z*smoothstep(.50,.68,rauschen((q.xz-SD.xz/max(SD.y,.2)*q.y+WI.xy)*.0062));}
+/* Bergschatten: SB hält für jeden Ort die Höhe, bis zu der ein Hügel die Sonne verdeckt. SK4 = Lage des Bildes in der Welt */
+float bergschatten(vec3 q){vec2 u=(q.xz-SK4.xy)*SK4.zw;vec2 r=abs(u-.5);if(max(r.x,r.y)>.49)return 1.;float h=texture(SB,u).r;return smoothstep(-.5,2.6,q.y-h);}
+float wolken(vec3 q){return bergschatten(q)*(WI.z<=0.?1.:1.-WI.z*smoothstep(.50,.68,rauschen((q.xz-SD.xz/max(SD.y,.2)*q.y+WI.xy)*.0062)));}
 float gitter(vec2 q){return fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))));}
 /* Weiche Schatten: Erst wird gesucht, wie weit der Schattenwerfer entfernt ist. Je weiter, desto breiter der Übergang.
    Die Karte deckt 92 m ab, eine Einheit Tiefe sind 260 m */
@@ -59,9 +61,9 @@ vec3 w=min(umgebung(normalize(vec3(d.x,max(d.y,0.)*.6+.045,d.z)),2.5),vec3(1.));
    Boden: t = Eigenschatten und Schnee, c = Normale. Fahrbahn dazu: o = Querlage und Länge in Metern */
 const BODENVS = `${VKOPF}out vec2 T;out vec3 N;out vec2 O;void main(){P=p;T=t;N=c.xyz;O=o;gl_Position=V*vec4(p,1.);}`;
 const BODENFS = `${FKOPF}in vec2 T;in vec3 N;in vec2 O;
-uniform sampler2D A,B,C,AN,CN;uniform vec4 GR;/* Maßstab, Anteil B, Felsneigung, Glanz */
+uniform sampler2D A,B,C,AN,CN;uniform vec4 BX[4];uniform vec4 GR;/* Maßstab, Anteil B, Felsneigung, Glanz */
 #ifdef STR
-uniform sampler2D R,RN;uniform vec4 RO,RP;/* Maßstab, Glanz, Pfützen, Markierung | Spurtiefe, Halbbreite, Helligkeit */
+uniform sampler2D R,RN;uniform vec4 RO,RP;/* Maßstab, Glanz, Pfützen, Markierung | Spurtiefe, Halbbreite, Helligkeit, freigefahrener Grund */
 #endif
 void main(){vec3 n=normalize(N);vec2 g=P.xz/GR.x;float e=length(P-E);
 float gross=texture(AN,P.xz*.0113).b*.3+texture(AN,P.zx*.0371+.3).b*.3+rauschen(P.xz*.031)*.4;
@@ -70,7 +72,14 @@ vec3 b=texture(B,g*.83+.17).rgb;float hb=texture(AN,g).b;
 float m=smoothstep(-.09,.09,(GR.y-.5)*.34+(gross-.5)*1.5+(hb-.5)*.22);
 vec3 k=mix(a,b,m);vec4 nr=texture(AN,g);vec3 nm=nr.xyz*2.-1.;float ra=nr.a;
 vec3 q=n;float steil=1.-smoothstep(GR.z-.07,GR.z+.05,n.y+(gross-.5)*.35);
-if(steil>.01){vec3 w=pow(abs(n),vec3(3.));w/=w.x+w.y+w.z;vec2 u1=P.zy/7.,u2=P.xy/7.,u3=P.xz/7.;
+#ifndef STR
+/* O.x = 1: Felsblock. Oben liegt nur im Winter etwas darauf */if(O.x>.5)steil=1.-smoothstep(.62,.84,n.y+(gross-.5)*.5)*step(.09,GR.w);
+#endif
+if(steil>.01){vec3 w=pow(abs(n),vec3(3.));w/=w.x+w.y+w.z;float fg=7.;
+#ifndef STR
+if(O.x>.5)fg=2.6;
+#endif
+vec2 u1=P.zy/fg,u2=P.xy/fg,u3=P.xz/fg;
 float fb=smoothstep(60.,260.,e);vec3 rr=texture(C,u1).rgb*w.x+texture(C,u2).rgb*w.z+texture(C,u3).rgb*w.y;
 if(fb>0.){vec3 r6=texture(C,u1*.115).rgb*w.x+texture(C,u2*.115).rgb*w.z+texture(C,u3*.115).rgb*w.y;rr=mix(rr,r6*(.3+dot(r6,vec3(.45,.45,.3))*1.35),fb);}
 k=mix(k,rr,steil);
@@ -83,25 +92,28 @@ float sn=smoothstep(.35,.65,T.y+(hb-.5)*.5)*smoothstep(.6,.78,n.y+(gross-.5)*.5+
 {vec2 u=vec2(O.x,O.y)/RO.x;float s=abs(O.x),wob=(gross-.5)*2.4+(hb-.5)*.7;
 float w=smoothstep(RP.y+.85,RP.y-.15,s+wob);
 if(w>0.){vec3 r=lin(mix(texture(R,u).rgb,texture(R,u.yx*.31+.2).rgb,.35)),rn;vec4 rr4=texture(RN,u);rn=rr4.xyz*2.-1.;float rr5=mix(rr4.a,rr4.a*.72,min(1.,exp(-pow((abs(O.x)-1.)/.9,2.))));
-float sp=O.x+sin(O.y*.021)*.9+sin(O.y*.0073)*.8,spur=exp(-pow((abs(sp)-.82)/.3,2.))+.55*exp(-pow((abs(sp+1.5)-.8)/.34,2.));spur=min(1.,spur)*(.6+gross*.8);
+float sp=O.x+sin(O.y*.021)*.9+sin(O.y*.0073)*.8,spur=exp(-pow((abs(sp)-.82)/.3,2.))+.85*exp(-pow((abs(sp+1.5)-.8)/.34,2.));spur=min(1.,spur)*(.6+gross*.8);
 r*=1.-RP.x*spur*.42;r*=1.+RP.x*.22*(smoothstep(.55,.0,spur)*smoothstep(1.2,4.8,s));rn.xy*=1.-spur*RP.x*.55;
 r*=(.8+gross*.4)*RP.z;
 rr5*=1.-RO.y;
+if(RP.w>0.){/* In den Spuren kommt der gefrorene, nasse Weg durch */float gr=smoothstep(.55,.88,spur+(gross-.5)*1.5+(hb-.5)*.5)*RP.w;r=mix(r,lin(texture(C,P.xz*.31).rgb)*vec3(.42,.37,.36),gr);rr5=mix(rr5,.34,gr);}
 if(RO.w>0.){float ab=smoothstep(.3,.5,texture(R,u*1.7+.4).g+gross*.35);
 float li=smoothstep(.075,.06,abs(s-RP.y+.42))+smoothstep(.07,.055,s)*step(fract(O.y/12.),.42);r=mix(r,vec3(.62,.61,.57),min(1.,li)*ab*.85);
 /* gebremster Gummi in der Ideallinie */r*=1.-.22*exp(-pow((abs(O.x+sin(O.y*.013)*1.4)-.8)/.38,2.));}
 if(RO.z>0.){float pf=smoothstep(.50+.2*(1.-RO.z),.56+.2*(1.-RO.z),gross+spur*.13-(texture(RN,u*.5).b-.5)*.25);r*=1.-.45*max(pf,RO.z*.5);rn=mix(rn,vec3(0.,0.,1.),pf*.96);nass=pf*min(1.,RO.z*1.4);}
 k=mix(k,r,w);q=mix(q,n+vec3(rn.x,0.,-rn.y)*.85,w);ra=mix(ra,rr5,w);nass*=w;sn*=1.-w;}}
 #endif
+/* Unter den Autos kommt kein Himmelslicht an */
+float unter=1.;if(e<60.)for(int i=0;i<4;i++){vec3 d=P-BX[i].xyz;float c=cos(BX[i].w),s=sin(BX[i].w);vec2 m=max(abs(vec2(d.x*c-d.z*s,d.x*s+d.z*c))-vec2(.62,1.85),0.);unter*=1.-.88*exp(-length(m)*4.2)*smoothstep(1.1,.0,abs(d.y));}
 n=normalize(q);vec3 v=normalize(P-E);float nl=max(dot(n,SD),0.),sh=nl>0.?schatten(P+N*.05):1.;
 /* Licht dringt in Schnee ein und kommt bläulich wieder heraus, auch knapp hinter der Schattenkante */
 vec3 so=vec3(nl*sh);float weich=max(sn,GR.w>.09?.8:0.);if(weich>.01)so+=weich*vec3(.05,.10,.19)*smoothstep(-.35,.6,dot(n,SD))*(1.-so)*wolken(P)*1.6;
-vec3 f=k*(rundum(n)*T.x+SC*so+lampe(n));
+vec3 f=k*(rundum(n)*T.x*unter+SC*so+lampe(n));
 float fr=pow(1.-max(dot(-v,n),0.),5.);vec3 rf=reflect(v,n);
 /* Rauheit bestimmt Glanz und Schärfe der Spiegelung, Wasser in Pfützen ist fast glatt */
 ra=clamp(mix(ra,.07,nass),.05,1.);rf.y=abs(rf.y);
 float kf=.035+max(1.-ra,.03)*.96*fr;kf*=1.+nass*.6;
-f+=spiegel(normalize(rf),ra,(n.xz-N.xz)*vec2(.05,.09))*kf*T.x*mix(1.,.22,smoothstep(.15,.6,ra))+SC*sh*ggx(n,v,ra,.035);
+f+=spiegel(normalize(rf),ra,(n.xz-N.xz)*vec2(.05,.09))*kf*T.x*unter*mix(1.,.22,smoothstep(.15,.6,ra))+SC*sh*ggx(n,v,ra,.035);
 if(L.w>0.)f+=lampe(n)*fr*(1.-ra)*.5;
 /* Glitzern im Schnee */
 if(sn>.5||GR.w>.09){float s=fract(sin(dot(floor(P.xz*38.),vec2(12.9,78.2)))*43758.5);f+=(SC*nl*sh+lampe(n)*.6)*step(.9965,s)*2.5*smoothstep(26.,4.,e);}
@@ -115,10 +127,14 @@ k=mix(k,spiegel(normalize(r),.12,n.xz*vec2(.10,.16)),f);k+=SC*pow(max(dot(r,SD),
 float g=smoothstep(.55,.95,T.x+(texture(A,u*.09+ZT*.02).x-.5)*.9+sin(ZT*.9+u.x*.05)*.1);/* Licht scheint durch die Wellenkämme */k+=vec3(.02,.16,.13)*SC*pow(max(dot(v,SD),0.),3.)*max(n.x*v.x+n.z*v.z,0.)*2.5;k=mix(k,vec3(.75)*(AU+SC*.5),g*.75);
 Z=vec4(dunst(film(k)),0.);}`;
 /* Pflanzen, Felsen, Zuschauer, Tiere: Tafeln, die sich zur Kamera drehen, mit Normalen beleuchtet */
-const TAFELVS = `${VKOPF}uniform vec3 R;uniform float ZT;out vec2 T;out vec4 C;void main(){vec3 w=p;float bo=sin(ZT*.7-p.x*.045-p.z*.03)*sin(ZT*.31+p.x*.021-p.z*.05);float wi=c.a*o.y*o.y*.0016*(1.+1.6*max(bo,0.))*(sin(ZT*1.7+p.x*.3+p.z*.2)+.5*sin(ZT*3.9+p.x));w+=R*(o.x+wi);w.y+=o.y;P=w;T=t;C=c;gl_Position=V*vec4(w,1.);}`;
-const TAFELFS = `${FKOPF}in vec2 T;in vec4 C;uniform sampler2D A,AN;uniform vec3 R;
-void main(){vec4 q=texture(A,T);float a=q.a*1.12;vec2 dx=fwidth(T)*768.;float l=max(0.,log2(max(dx.x,dx.y)));a*=1.+l*.16;
-if(a<.46)discard;
+const TAFELVS =
+  `${VKOPF}uniform vec3 R;uniform float ZT;uniform vec3 E;out float BL;out vec2 T;out vec4 C;void main(){vec3 w=p;BL=1.;float bo=sin(ZT*.7-p.x*.045-p.z*.03)*sin(ZT*.31+p.x*.021-p.z*.05);float wi=c.a*o.y*o.y*.0016*(1.+1.6*max(bo,0.))*(sin(ZT*1.7+p.x*.3+p.z*.2)+.5*sin(ZT*3.9+p.x));if(abs(c.a)>1.5){/* für diesen Baum gibt es ein Modell: in der Nähe verschwindet die Tafel */float e=distance(p.xz,E.xz);if(e<NAH-10.){gl_Position=vec4(2.,2.,2.,1.);return;}BL=clamp((e-NAH+10.)*.1,0.,1.);}wi*=.5+.5*step(c.a,1.5);w+=R*(o.x+wi);w.y+=o.y;P=w;T=t;C=vec4(c.rgb,min(c.a,1.));gl_Position=V*vec4(w,1.);}`.replaceAll(
+    'NAH',
+    '80.',
+  );
+const TAFELFS = `${FKOPF}in float BL;in vec2 T;in vec4 C;uniform sampler2D A,AN;uniform vec3 R;
+void main(){vec4 q=texture(A,T);float a=q.a*1.12;vec2 dx=fwidth(T)*2048.;float l=max(0.,log2(max(dx.x,dx.y)));a*=1.+l*.16;a=clamp((a-.46)/max(fwidth(a),.02)+.5,0.,1.);
+if(a<.05||BL<1.&&gitter(floor(gl_FragCoord.xy))>=BL)discard;
 vec3 b=vec3(R.z,0.,-R.x),m=texture(AN,T).xyz*2.-1.;vec3 v=normalize(P-E);if(dot(b,v)>0.)b=-b;
 vec3 n=normalize(R*m.x+vec3(0.,m.y,0.)+b*m.z);
 float sh=schatten(P+SD*(1.2+C.a*2.2)),nl=dot(n,SD);float vo=max(0.,mix(nl,nl*.8+.2,C.a));
@@ -127,7 +143,27 @@ vec3 k=lin(q.rgb)*C.rgb;
 float dl=C.a*durch(P,.55)*(.22*max(0.,.6-nl)+1.5*pow(max(dot(v,SD),0.),5.))*wolken(P);
 vec3 f=k*(rundum(n)*1.05+SC*sh*vo+lampe(n)*1.1)+k*vec3(1.35,1.2,.45)*SC*dl;
 f+=SC*sh*ggx(n,v,mix(.75,.5,C.a),.04)*1.6;
-Z=vec4(dunst(film(f)),1.);}`;
+Z=vec4(dunst(film(f)),max(a,SP));}`;
+/* Nadelbäume in der Nähe als 3D-Modell, viele auf einmal gezeichnet. I = Ort und Größe, J = Drehung, Helligkeit, Schnee.
+   Zwischen NAH-10 und NAH Metern geht das Modell gerastert in die Bildtafel über */
+const BAUMVS = `#version 300 es
+layout(location=0) in vec3 p;layout(location=1) in vec2 t;layout(location=2) in vec4 c;layout(location=3) in vec2 o;layout(location=4) in vec4 I;layout(location=5) in vec4 J;
+uniform mat4 V;uniform float ZT;uniform vec3 E;out vec3 P,N;out vec2 T;out vec4 C;
+void main(){mat3 D=mat3(J.x,0.,-J.y,0.,1.,0.,J.y,0.,J.x);vec3 q=D*p*I.w;
+float bo=sin(ZT*.7-I.x*.045-I.z*.03)*sin(ZT*.31+I.x*.021-I.z*.05),w=o.x*o.x*I.w*.006*(1.+1.6*max(bo,0.));q.x+=w*(sin(ZT*1.7+I.x*.3+p.y*2.)+.5*sin(ZT*4.1+p.x*30.));q.y+=o.x*w*.7*sin(ZT*3.3+p.z*25.+I.x);
+P=I.xyz+q;N=D*c.xyz;T=t;C=vec4(c.a,o.y,J.z,J.w*step(o.y,.5));gl_Position=V*vec4(P,1.);}`;
+const BAUMFS = `${FKOPF}in vec3 N;in vec2 T;in vec4 C;uniform sampler2D A;
+void main(){vec3 g=cross(dFdx(P),dFdy(P)),v=normalize(P-E);if(dot(g,v)>0.)g=-g;float oben=smoothstep(-.1,.25,normalize(g).y);
+vec2 u=vec2(T.x,T.y*.5),dx=dFdx(u),dy=dFdy(u);vec4 q=textureGrad(A,u,dx,dy);if(C.a>.01)q=mix(q,textureGrad(A,u+vec2(0.,.5),dx,dy),C.a*oben);
+float a=q.a,l=max(0.,log2(1024.*max(length(dx),length(dy))));a=clamp((a*(1.+l*.05)-.42)/max(fwidth(a),.22)+.5,0.,1.);
+float e=distance(P.xz,E.xz);if(e>NAH-10.&&gitter(floor(gl_FragCoord.xy))<(e-NAH+10.)*.1)discard;if(a<.05)discard;
+vec3 n=normalize(N+normalize(g)*.35);float weiss=smoothstep(.25,.5,dot(q.rgb,vec3(.33)))*C.a,laub=1.-C.y;
+float sh=schatten(P+SD*.25+N*.1),nl=dot(n,SD);
+vec3 k=lin(q.rgb)*C.z*mix(vec3(1.),vec3(1.25),weiss);
+vec3 f=k*(rundum(n)*C.x*1.1+SC*sh*max(0.,mix(nl,nl*.7+.3,laub))*mix(.55,1.,C.x)+lampe(n)*1.1);
+f+=k*mix(vec3(1.35,1.2,.45),vec3(.8,.85,1.),weiss)*SC*sh*laub*(.25*max(0.,.5-nl)+1.3*pow(max(dot(v,SD),0.),5.))*C.x;
+f+=SC*sh*ggx(n,v,mix(.55,.5,weiss),.04)*C.x;
+Z=vec4(dunst(film(f)),max(a,SP));}`.replaceAll('NAH', '80.');
 /* Gebaute Dinge: Tore, Häuser, Zäune, Schilder. o = Normale waagrecht, Vorzeichen von a = oben oder unten */
 const DINGVS = `${VKOPF}out vec2 T;out vec4 C;out vec3 N;void main(){P=p;T=t;C=c;N=vec3(o.x,sqrt(max(0.,1.-dot(o,o)))*sign(c.a),o.y);gl_Position=V*vec4(p,1.);}`;
 const DINGFS = `${FKOPF}in vec2 T;in vec4 C;in vec3 N;uniform sampler2D A,AN;
@@ -160,11 +196,11 @@ float px=length(g1)+length(g2);if(px<.02){float h0=m.r;vec2 h=vec2(textureGrad(B
 ao*=.42+.58*smoothstep(.05,.45,m.r);
 glas=m.g;rot=smoothstep(.7,.9,m.b);float pl=smoothstep(.15,.3,m.b)*(1.-rot);k=mix(k,k*.9,pl);lack=1.-max(glas,max(pl,rot));gl=mix(gl,.25,pl);
 ao*=mix(.45,1.,smoothstep(.12,.55,Q.y));
-/* Innenseite des Blechs, durch die Radausschnitte zu sehen */if(dot(n,v)>.25&&Q.y<.8){k=vec3(.01);ao=.2;lack=0.;gl=0.;}
+/* Innenseite des Blechs, durch die Radausschnitte zu sehen */if(dot(n,cross(dFdx(P),dFdy(P)))*dot(v,cross(dFdx(P),dFdy(P)))>0.&&Q.y<.8){k=vec3(.01);ao=.2;lack=0.;gl=0.;}
 }else if(C.a>1.5){k=lin(BC);lack=1.;}
 else k=lin(k);
 /* Schmutz: unten und hinter den Rädern */
-float sm=0.;if(LI.w<.5){float r=fract(sin(dot(floor(Q*38.),vec3(12.9,78.2,37.7)))*43758.5);sm=LI.z*clamp(smoothstep(.75,.15,Q.y+(r-.5)*.14)*.85+smoothstep(-1.9,-2.2,Q.z)*.35+(r>.93?.1:0.),0.,1.);sm*=glas>.5?.35:1.;k=mix(k,lin(SK)*(.62+r*.25),smoothstep(.1,.75,sm+(r-.5)*.18)*.9*step(.02,sm));}
+float sm=0.;if(LI.w<.5){vec2 qs=abs(QN.x)>.6?Q.zy:Q.xy+Q.zz*.7;float r=rau1(qs*9.)*.45+rau1(qs*31.)*.35+rau1(qs*110.)*.2;sm=LI.z*clamp(smoothstep(.75,.15,Q.y+(r-.5)*.14)*.85+smoothstep(-1.9,-2.2,Q.z)*.35+smoothstep(.72,.85,r)*.12,0.,1.);sm*=glas>.5?.35:1.;k=mix(k,lin(SK)*(.62+r*.25),smoothstep(.1,.75,sm+(r-.5)*.18)*.9*step(.02,sm));}
 float blank=1.-sm;/* Lack ist nie ganz eben, Metallflitter funkeln */n=normalize(n+(vec3(rau1(Q.zy*26.),rau1(Q.xz*26.+9.),rau1(Q.yx*26.+4.))-.5)*.035*lack);
 float sh=schatten(P+normalize(N)*.05),nl=max(dot(n,SD),0.),nv=max(dot(-v,n),0.);vec3 r=reflect(v,n);
 vec3 f=k*(rundum(n)*ao*(glas>.5?.55:1.)+SC*nl*sh+lampe(n));
@@ -199,14 +235,12 @@ vec3 v=normalize(P-E),n=normalize(R*B.x+UP*B.y-v*1.1);float vol=G<.5?1.:0.;
 /* Staub ist ein Ball aus Teilchen: zur Sonne hin hell, dahinter dunkler, im Gegenlicht glüht der Rand */
 a*=1.-vol*.45*smoothstep(.35,.75,rauschen(P.xz*1.1+P.y*1.7+ZT*.25));
 float nl=mix(1.,.45+.75*max(0.,dot(n,SD)*.5+.5),vol),ge=vol*pow(max(dot(v,SD),0.),6.)*(1.-q.a*.5)*1.6;
-vec3 f=q.rgb*C.rgb*(AU*.75+AH*.35+SC*(.42*nl+ge)*schatten(P)+lampe(vec3(0.,1.,0.))*.8);Z=vec4(dunst(film(f)),a);}`;
+vec3 f=q.rgb*C.rgb*(AU*.75+AH*.35)*mix(1.,.62+.38*n.y,vol)+q.rgb*C.rgb*(SC*(.42*nl+ge)*schatten(P)+lampe(vec3(0.,1.,0.))*.8);Z=vec4(dunst(film(f)),a);}`;
 /* Schattenkarte */
 const TIEFVS = `${VKOPF}uniform vec3 R;uniform float TA;out vec2 T;out float K;void main(){vec4 w=M*vec4(p,1.);if(TA>.5){w.xyz+=R*o.x;w.y+=o.y;}K=TA<.5&&c.a<.5?abs(p.x):0.;P=p;T=t;gl_Position=V*w;}`;
 const TIEFFS = `#version 300 es
 precision highp float;in vec3 P;in vec2 T;in float K;uniform sampler2D A;uniform float TA;void main(){if(TA>.5&&texture(A,T).a<.45)discard;}`;
 
-/* Letzter Schritt: Das 3D-Bild liegt in Pixelgröße vor. Umrisse aus der Tiefe, Lichthof um Helles, Farben auf wenige Stufen
-   mit festem Raster. K = Nahebene, Reichweite der Umrisse, Stärke, Tönung */
 const BLATTVS = `#version 300 es
 layout(location=0) in vec3 p;out vec2 T;void main(){T=p.xy*.5+.5;gl_Position=vec4(p.xy,0.,1.);}`;
 const HOFFS = `#version 300 es
@@ -216,14 +250,15 @@ void main(){vec3 k=vec3(0.);float g=0.;for(int i=-5;i<=5;i++){float w=exp(-float
    b = Lichtkegel der Scheinwerfer, a = 1 auf Autos (die verwischen nicht). VI = Bildschirm zu Welt, BX = Lage der Autos */
 const RAUMFS = `${FKOPF.replace('in vec3 P;', 'vec3 P;')}uniform sampler2D B;uniform mat4 VI;uniform vec4 K,BX[4];uniform float ZT;
 vec3 ort(ivec2 q){ivec2 g=textureSize(B,0);q=clamp(q,ivec2(0),g-1);vec4 w=VI*vec4((vec2(q)+.5)/vec2(g)*2.-1.,texelFetch(B,q,0).r*2.-1.,1.);return w.xyz/w.w;}
-void main(){ivec2 q=ivec2(gl_FragCoord.xy);P=ort(q);vec3 d=P-E;float l=length(d);d/=l;
-int bi=(q.x&3)+(q.y&3)*4;float by=(float(int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5)[bi])+.5)/16.;
+/* Halbe Auflösung: jeder Punkt steht für 2x2 der Szene */
+void main(){ivec2 h=ivec2(gl_FragCoord.xy),q=h*2;P=ort(q);vec3 d=P-E;float l=length(d);d/=l;
+int bi=(h.x&3)+(h.y&3)*4;float by=(float(int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5)[bi])+.5)/16.;
 float ao=0.;if(l<90.){vec3 px=ort(q+ivec2(1,0))-P,mx=P-ort(q-ivec2(1,0)),py=ort(q+ivec2(0,1))-P,my=P-ort(q-ivec2(0,1));
 vec3 n=normalize(cross(dot(px,px)<dot(mx,mx)&&dot(px,px)>1e-12||dot(mx,mx)<1e-12?px:mx,dot(py,py)<dot(my,my)&&dot(py,py)>1e-12||dot(my,my)<1e-12?py:my));if(dot(n,d)>0.)n=-n;
 float r=clamp(K.y*.85/l,2.5,46.);
 for(int i=0;i<12;i++){float t=(float(i)+by)*2.39996,s=sqrt((float(i)+.5)/12.)*r;vec3 e=ort(q+ivec2(round(vec2(cos(t),sin(t))*s)))-P;float ee=dot(e,e);
 ao+=max(0.,dot(e,n)-.02-l*.0025)/(ee+.03)*smoothstep(1.6,.5,ee);}
-ao=min(ao*.105,.85)*smoothstep(90.,35.,l);}
+ao=min(ao*.105,.85)*smoothstep(90.,35.,l)*smoothstep(1.2,3.,l);}
 /* Durch die Luft tasten: Wo kein Schatten liegt, streut der Dunst Licht zur Kamera. Rauschen macht ihn ungleichmäßig */
 float so=0.,la=0.,wg=min(l,70.);const int N=16;
 float ph=dot(d,SD);ph=.03+1.5*pow(max(ph,0.),6.)+.2*pow(max(ph,0.),2.);
@@ -236,37 +271,37 @@ Z=vec4(ao,min(so*ph*K.z*.0075,1.),min(la*.05,1.),au);}`;
 /* 4x4-Mittel gegen das Suchmuster, ohne über Kanten zu wischen */
 const RUHEFS = `#version 300 es
 precision highp float;uniform sampler2D A,B;uniform vec4 K;out vec4 Z;
-void main(){ivec2 q=ivec2(gl_FragCoord.xy),g=textureSize(A,0)-1;vec4 a=vec4(0.);float w=0.,d=K.x/max(1.-texelFetch(B,q,0).r,1e-6);
-for(int j=-1;j<3;j++)for(int i=-1;i<3;i++){ivec2 e=clamp(q+ivec2(i,j),ivec2(0),g);float c=K.x/max(1.-texelFetch(B,e,0).r,1e-6),k=max(.001,1.-abs(c-d)/(.12+d*.06));a+=texelFetch(A,e,0)*k;w+=k;}
-Z=a/w;Z.a=texelFetch(A,q,0).a;}`;
-/* Verschattung auf das Bild multiplizieren, bevor Staub und Licht davor liegen */
+void main(){ivec2 q=ivec2(gl_FragCoord.xy),g=textureSize(A,0)-1;vec4 a=vec4(0.);float w=0.,m=K.x/max(1.-texelFetch(B,q*2,0).r,1e-6),d=m;
+for(int j=-1;j<3;j++)for(int i=-1;i<3;i++){ivec2 e=clamp(q+ivec2(i,j),ivec2(0),g);float c=K.x/max(1.-texelFetch(B,e*2,0).r,1e-6),k=max(.001,1.-abs(c-d)/(.12+d*.06));a+=texelFetch(A,e,0)*k;w+=k;}
+Z=a/w;/* einzelne Punkte auf Kanten haben keine brauchbare Fläche */Z.r*=smoothstep(1.,4.,w);Z.a=texelFetch(A,q,0).a;}`;
+/* Verschattung auf das Bild multiplizieren, bevor Staub und Licht davor liegen. Hochgerechnet entlang der Tiefenkanten */
 const DUNKELFS = `#version 300 es
-precision highp float;uniform sampler2D AN;out vec4 Z;void main(){float a=texelFetch(AN,ivec2(gl_FragCoord.xy),0).r;Z=vec4(mix(vec3(1.),vec3(.10,.09,.16),a),1.);}`;
+precision highp float;uniform sampler2D AN,B;uniform vec4 K;out vec4 Z;
+void main(){ivec2 q=ivec2(gl_FragCoord.xy),g=textureSize(AN,0)-1,o=ivec2((q.x&1)*2-1,(q.y&1)*2-1);float a=0.,w=0.,d=K.x/max(1.-texelFetch(B,q,0).r,1e-6);
+for(int i=0;i<4;i++){ivec2 e=clamp(q/2+o*ivec2(i&1,i>>1),ivec2(0),g);float c=K.x/max(1.-texelFetch(B,e*2,0).r,1e-6),k=float[4](.56,.19,.19,.06)[i]/(.02+abs(c-d)/(d*.03+.02));a+=texelFetch(AN,e,0).r*k;w+=k;}
+Z=vec4(mix(vec3(1.),vec3(.09,.10,.16),a/w),1.);}`;
 const FERTIGFS = `#version 300 es
-precision highp float;precision highp int;precision highp sampler3D;uniform sampler2D A,B,C,AN;uniform sampler3D LU;uniform vec4 K,PS;uniform vec3 U,SC;uniform mat4 VI;out vec4 Z;
-float tief(ivec2 q){return K.x/max(1.-texelFetch(B,clamp(q,ivec2(0),textureSize(B,0)-1),0).r,1e-6);}
-void main(){ivec2 q=ivec2(gl_FragCoord.xy),gr=textureSize(A,0);vec4 a=texelFetch(A,q,0);vec3 k=a.rgb;float d=tief(q);
+precision highp float;precision highp int;precision highp sampler3D;uniform sampler2D A,B,C,CN,AN;uniform sampler3D LU;uniform vec4 K,PS;uniform vec3 U,SC;uniform mat4 VI;out vec4 Z;
+float zuf(vec2 i){vec3 q=fract(vec3(i.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+void main(){ivec2 q=ivec2(gl_FragCoord.xy),gr=textureSize(A,0);vec2 t=gl_FragCoord.xy*U.xy;vec3 k=texelFetch(A,q,0).rgb;vec4 lu=texture(AN,t);
 /* Bewegungsunschärfe: Wo stand dieser Punkt im letzten Bild? Entlang dieses Wegs mitteln. VI führt direkt vom alten ins neue Bild */
-if(PS.x>0.&&texelFetch(AN,q,0).a<.5){vec4 w=VI*vec4(gl_FragCoord.xy*U.xy*2.-1.,texelFetch(B,q,0).r*2.-1.,1.);vec2 m=(gl_FragCoord.xy-(w.xy/w.w*.5+.5)*vec2(gr))*PS.x;
-float l=length(m);if(l>.75){m*=min(1.,PS.y/l);float g=1.;int i=(q.x&3)+(q.y&3)*4;float by=float(int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5)[i])/16.-.47;
-for(int i=-4;i<=4;i++){if(i==0)continue;ivec2 e=clamp(ivec2(gl_FragCoord.xy+m*(float(i)+by)*.125),ivec2(0),gr-1);if(texelFetch(AN,e,0).a>.5)continue;k+=texelFetch(A,e,0).rgb;g+=1.;}k/=g;}}
-/* Umriss für Autos, Bewuchs und Gebautes (Deckung 1, Gelände schreibt 0): Der Punkt liegt deutlich vor seinem Nachbarn */
-if(a.a>.1&&d<K.y){vec4 n=vec4(tief(q+ivec2(1,0)),tief(q-ivec2(1,0)),tief(q+ivec2(0,1)),tief(q-ivec2(0,1)));
-float s=max(max(n.x,n.y),max(n.z,n.w))-d,kr=max(0.,n.x+n.y-2.*d)+max(0.,n.z+n.w-2.*d);
-float u=smoothstep(.10,.22,min(s,kr)/(.35+d*.055))*smoothstep(K.y,K.y*.35,d);k*=1.-u*K.z*a.a;}
-vec4 lu=texelFetch(AN,q,0);k=1.-(1.-k)*(1.-SC*lu.g)*(1.-vec3(1.,.93,.78)*lu.b);
-vec3 h=texture(C,gl_FragCoord.xy*U.xy).rgb;k=1.-(1.-k)*(1.-h*.42);
-vec2 v=gl_FragCoord.xy*U.xy-.5;k*=1.-dot(v,v)*.28;
-/* Farbstimmung der Etappe aus einer Farbtabelle */
+float wisch=0.;
+if(PS.x>0.&&lu.a<.5){vec4 w=VI*vec4(t*2.-1.,texelFetch(B,q,0).r*2.-1.,1.);vec2 m=(gl_FragCoord.xy-(w.xy/w.w*.5+.5)*vec2(gr))*PS.x;
+float l=length(m);if(l>1.){wisch=min(1.,l*.25);m*=min(1.,PS.y/l);float g=1.,by=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+for(int i=-5;i<=5;i++){if(i==0)continue;vec2 e=t+m*(float(i)+by)*.1*U.xy;if(texture(AN,e).a>.5)continue;k+=texture(A,e).rgb;g+=1.;}k/=g;}}
+/* leicht nachschärfen, weil das Bild am Schirm noch vergrößert wird */
+if(wisch<1.){vec3 n=texelFetch(A,min(q+ivec2(1,0),gr-1),0).rgb+texelFetch(A,max(q-ivec2(1,0),ivec2(0)),0).rgb+texelFetch(A,min(q+ivec2(0,1),gr-1),0).rgb+texelFetch(A,max(q-ivec2(0,1),ivec2(0)),0).rgb;k+=clamp((k-n*.25)*.45,-.06,.06)*(1.-wisch);}
+k=1.-(1.-k)*(1.-SC*lu.g)*(1.-vec3(1.,.93,.78)*lu.b);
+k=1.-(1.-k)*(1.-texture(C,t).rgb*.20)*(1.-texture(CN,t).rgb*.26);
+vec2 v=t-.5;k*=1.-dot(v,v)*.42;
+/* Farbstimmung der Etappe aus einer Farbtabelle, dazu feines Filmkorn */
 k=texture(LU,clamp(k,0.,1.)*(15./16.)+.5/16.).rgb;
-/* 4x4-Raster, Stufen je Farbkanal */
-int i=(q.x&3)+(q.y&3)*4;float b=float(int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5)[i])/16.-.47;
-Z=vec4(floor(clamp(k,0.,1.)*K.w+.5+b*.8)/K.w,1.);}`;
+Z=vec4(k+(zuf(gl_FragCoord.xy+K.w)-.5)*.018,1.);}`;
 
 const UNI = ['V', 'M', 'R', 'UP', 'E', 'SD', 'SC', 'AU', 'AH', 'AD', 'H', 'FO', 'L', 'X', 'DR', 'SM', 'ZT', 'GR', 'RO', 'RP'];
-UNI.push('BC', 'SK', 'LI', 'G', 'TA', 'U', 'F', 'SG', 'K', 'WI', 'IR', 'PS', 'PE', 'SP', 'VI', 'BX');
+UNI.push('BC', 'SK', 'LI', 'G', 'TA', 'U', 'F', 'SG', 'K', 'WI', 'IR', 'PS', 'PE', 'SP', 'VI', 'BX', 'SK4');
 /* Feste Plätze für alle Texturen */
-const PLATZ = { A: 0, B: 1, C: 2, AN: 3, CN: 4, R: 5, RN: 6, EN: 7, SH: 8, SR: 9, PL: 10, TD: 11, LU: 12 };
+const PLATZ = { A: 0, B: 1, C: 2, AN: 3, CN: 4, R: 5, RN: 6, EN: 7, SH: 8, SR: 9, PL: 10, TD: 11, LU: 12, SB: 13 };
 let PR = {},
   jetzt = null;
 function program(vs, fs) {
@@ -307,6 +342,7 @@ function initGL() {
     strasse: Object.assign(program(BODENVS, def(BODENFS, 'STR')), { str: 1 }),
     wasser: program(BODENVS, WASSERFS),
     tafel: program(TAFELVS, TAFELFS),
+    baum: program(BAUMVS, BAUMFS),
     ding: program(DINGVS, DINGFS),
     auto: program(AUTOVS, AUTOFS),
     himmel: program(HIMMELVS, HIMMELFS),
@@ -374,12 +410,13 @@ function farbtafel(st) {
   for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
   return t;
 }
-/* Zwischenbilder in Pixelgröße: Farbe und Tiefe der Szene, dazu zwei kleine für den Lichthof */
+/* Zwischenbilder: Farbe und Tiefe der Szene, dazu kleine für Raumlicht und Lichthof */
 let ZIELE = null;
 function ziele(w, h) {
   if (ZIELE?.w === w && ZIELE.h === h) return ZIELE;
   if (ZIELE)
-    for (const z of [ZIELE.szene, ZIELE.vorn, ZIELE.spiegel, ...ZIELE.raum, ...ZIELE.hof]) {
+    for (const z of [ZIELE.szene, ZIELE.vorn, ZIELE.multi, ZIELE.spiegel, ...ZIELE.raum, ...ZIELE.hof]) {
+      for (const r of z.rb || []) gl.deleteRenderbuffer(r);
       for (const t of [z.t, z.d]) if (t) gl.deleteTexture(t);
       gl.deleteFramebuffer(z.f);
     }
@@ -405,16 +442,40 @@ function ziele(w, h) {
     vorn = { w, h, f: gl.createFramebuffer() };
   gl.bindFramebuffer(gl.FRAMEBUFFER, vorn.f);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, szene.t, 0);
+  /* Gemalt wird mit vier Proben je Bildpunkt, damit Kanten, Zweige und Drähte glatt sind */
+  const multi = { w, h, f: gl.createFramebuffer(), rb: [] },
+    n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, multi.f);
+  for (const [fmt, art] of [
+    [gl.RGBA8, gl.COLOR_ATTACHMENT0],
+    [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+  ]) {
+    const r = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, fmt, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, art, gl.RENDERBUFFER, r);
+    multi.rb.push(r);
+  }
   ZIELE = {
     w,
     h,
     szene,
     vorn,
+    multi,
     spiegel: ziel(w >> 1, h >> 1, true),
-    raum: [0, 1].map(() => ziel(w, h)),
-    hof: [0, 1].map(() => ziel(Math.ceil(w / 3), Math.ceil(h / 3))),
+    raum: [0, 1].map(() => ziel(Math.ceil(w / 2), Math.ceil(h / 2))),
+    /* enger und weiter Lichthof */
+    hof: [4, 4, 14, 14].map(k => ziel(Math.ceil(w / k), Math.ceil(h / k))),
   };
   return ZIELE;
+}
+/* Die vier Proben zusammenfassen: Farbe gemittelt, Tiefe von einer Probe */
+function sammle(z) {
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, z.multi.f);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, z.szene.f);
+  gl.blitFramebuffer(0, 0, z.w, z.h, 0, 0, z.w, z.h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 /* Raumlicht berechnen, beruhigen und die Verschattung einrechnen. Danach zeigt lu auf das Ergebnis */
 function raumlicht(z, blatt, g, L) {
@@ -422,7 +483,7 @@ function raumlicht(z, blatt, g, L) {
   gl.depthMask(false);
   const [r1, r2] = z.raum;
   gl.bindFramebuffer(gl.FRAMEBUFFER, r1.f);
-  gl.viewport(0, 0, z.w, z.h);
+  gl.viewport(0, 0, r1.w, r1.h);
   if (!g.voll) {
     /* Schongang: keine Verschattung, keine Strahlen */
     gl.clearColor(0, 0, 0, 0);
@@ -443,28 +504,32 @@ function raumlicht(z, blatt, g, L) {
   draw(blatt);
   z.licht = r2.t;
   gl.bindFramebuffer(gl.FRAMEBUFFER, z.vorn.f);
-  use(PR.dunkel);
+  gl.viewport(0, 0, z.w, z.h);
+  u = use(PR.dunkel);
+  gl.uniform4f(u.K, g.nah, 0, 0, 0);
   lege(r2.t, 'AN');
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
   draw(blatt);
   gl.disable(gl.BLEND);
 }
-/* Von der Szene zum fertigen Pixelbild */
+/* Von der Szene zum fertigen Bild */
 function fertig(z, blatt, g, st) {
   gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.BLEND);
   gl.depthMask(false);
   const { szene, hof } = z;
   let u = use(PR.hof);
-  gl.viewport(0, 0, hof[0].w, hof[0].h);
   for (const [von, nach, x, y, hell] of [
-    [szene, hof[0], 1 / hof[0].w, 0, 1],
-    [hof[0], hof[1], 0, 1 / hof[0].h, 0],
+    [szene, hof[0], 1, 0, 1],
+    [hof[0], hof[1], 0, 1, 0],
+    [hof[1], hof[2], 1, 0, 0],
+    [hof[2], hof[3], 0, 1, 0],
   ]) {
+    gl.viewport(0, 0, nach.w, nach.h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, nach.f);
     lege(von.t, 'A');
-    gl.uniform3f(u.U, x, y, hell);
+    gl.uniform3f(u.U, x / nach.w, y / nach.h, hell);
     draw(blatt);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -473,11 +538,12 @@ function fertig(z, blatt, g, st) {
   lege(szene.t, 'A');
   lege(szene.d, 'B');
   lege(hof[1].t, 'C');
+  lege(hof[3].t, 'CN');
   lege(z.licht, 'AN');
   const t = farbtafel(st);
   gl.activeTexture(gl.TEXTURE0 + PLATZ.LU);
   gl.bindTexture(gl.TEXTURE_3D, t);
-  gl.uniform4f(u.K, g.nah, 75, st.night ? 0.4 : 0.55, 26);
+  gl.uniform4f(u.K, g.nah, 0, 0, performance.now() % 997);
   gl.uniform3f(u.U, 1 / z.w, 1 / z.h, 0);
   /* Farbe der Sonnenstrahlen */
   const m = Math.max(...st.licht.SC);
@@ -526,24 +592,41 @@ const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 function draw(m, M, von = 0, bis = m.n) {
   if (bis <= von) return;
   if (jetzt.u.M) gl.uniformMatrix4fv(jetzt.u.M, false, M || ID);
-  gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, FL * 4, 0);
-  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, FL * 4, 12);
-  gl.vertexAttribPointer(2, 4, gl.FLOAT, false, FL * 4, 20);
-  gl.vertexAttribPointer(3, 2, gl.FLOAT, false, FL * 4, 36);
+  drawBind(m);
   if (m.i) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
     gl.drawElements(gl.TRIANGLES, m.k, gl.UNSIGNED_SHORT, 0);
   } else gl.drawArrays(gl.TRIANGLES, von, bis - von);
 }
+function drawBind(m) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, FL * 4, 0);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, FL * 4, 12);
+  gl.vertexAttribPointer(2, 4, gl.FLOAT, false, FL * 4, 20);
+  gl.vertexAttribPointer(3, 2, gl.FLOAT, false, FL * 4, 36);
+}
+/* Ein Netz oft auf einmal: je Exemplar 8 Zahlen aus dem Puffer b */
+function drawViele(m, b, n) {
+  drawBind(m);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  for (const [i, o] of [
+    [4, 0],
+    [5, 16],
+  ]) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, o);
+    gl.vertexAttribDivisor(i, 1);
+  }
+  gl.drawArraysInstanced(gl.TRIANGLES, 0, m.n, n);
+  for (const i of [4, 5]) gl.disableVertexAttribArray(i);
+}
 /* Quelle: Bild, Canvas oder { w, h, d } mit Rohdaten */
-function texture(c, repeat = true, mip = true, t = gl.createTexture(), weich = false) {
+function texture(c, repeat = true, mip = true, t = gl.createTexture()) {
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, t);
   if (c.d) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, c.w, c.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, c.d);
   else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-  /* Nah dran sieht man die Pixel der Bilder, weit weg werden sie ruhig gemittelt */
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, weich ? gl.LINEAR : gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, repeat === true ? gl.REPEAT : gl.CLAMP_TO_EDGE);
@@ -577,7 +660,7 @@ function bild(name, ersatz, dazu) {
   if (b) return b;
   b = BILD[name] = { t: texture(ersatz || (name.endsWith('-n') ? punkt(128, 128, 128) : punkt(128, 118, 100)), true, false) };
   if (name.endsWith('-n') && RAUHEIT.has(name.slice(0, -2))) dazu = mitRauheit;
-  b.da = dazu ? dazu(b, name) : noch(name + '.png').then(i => gl.isTexture(b.t) && texture(i, true, true, b.t));
+  b.da = dazu ? dazu(b, name) : noch(name + '.webp').then(i => gl.isTexture(b.t) && texture(i, true, true, b.t));
   b.da = b.da.catch(e => console.warn('Bild fehlt: ' + e.message)).then(() => (b.fertig = 1));
   return b;
 }
@@ -586,7 +669,7 @@ const RAUHEIT = new Set(
   'asphalt eis erde fels gras matsch moosfels sand sandstein schnee schneefahrbahn schotter waldboden wiese'.split(' '),
 );
 async function mitRauheit(b, name) {
-  const [n, r] = await Promise.all([noch(name + '.png'), noch(name.slice(0, -1) + 'r.png')]),
+  const [n, r] = await Promise.all([noch(name + '.webp'), noch(name.slice(0, -1) + 'r.webp')]),
     p = pixel(n),
     q = pixel(r, n.width, n.height);
   for (let i = 3; i < p.length; i += 4) p[i] = q[i - 1];
@@ -619,9 +702,10 @@ const pixel = (i, w = i.width, h = i.height) => {
   return x.getImageData(0, 0, w, h).data;
 };
 /* Tafeln: Farbe und Deckung liegen getrennt, weil Browser durchsichtige Stellen sonst schwarz speichern */
-const tafel = id =>
-  bild('tafel-' + id, punkt(90, 100, 70, 0), async b => {
-    const [f, a] = await Promise.all([noch(`tafel-${id}.png`), noch(`tafel-${id}-a.png`)]),
+const tafel = id => mitDeckung('tafel-' + id);
+const mitDeckung = name =>
+  bild(name, punkt(90, 100, 70, 0), async b => {
+    const [f, a] = await Promise.all([noch(name + '.webp'), noch(name + '-a.webp')]),
       p = pixel(f),
       q = pixel(a);
     for (let i = 3; i < p.length; i += 4) p[i] = q[i - 1];
@@ -632,7 +716,7 @@ const tafelNormalen = id => bild(`tafel-${id}-n`, punkt(128, 128, 255)).t;
 const himmel = (st, scheibe) =>
   bild('himmel-' + st.id, punkt(...rgb(st.fog)), async b => {
     envTex(b, st);
-    const i = await noch(`himmel-${st.id}.png`);
+    const i = await noch(`himmel-${st.id}.jpg`);
     if (!gl.isTexture(b.t)) return;
     gl.getParameter(gl.MAX_TEXTURE_SIZE) >= i.width ? texture(i, 1, false, b.t) : texture(verkleinert(i), 1, false, b.t);
     envTex(b, st, pixel(i, 512, 131), scheibe);

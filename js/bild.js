@@ -11,7 +11,10 @@ let carM = [],
   fxT,
   dyn,
   glow,
-  skyM;
+  skyM,
+  /* Netze der Nadelbäume, entstehen beim ersten Gebrauch */
+  baumM = {},
+  baumB;
 function assets() {
   initGL();
   carM = [carMesh(0), carMesh(1)];
@@ -25,7 +28,7 @@ function assets() {
   dingT = texture(roh, 1, true);
   dingN = texture(reliefBild(roh, DW / 2, DH / 2), 1, true);
   /* mit echtem Holz und Stein neu malen, sobald die Fotos da sind */
-  Promise.all([noch('holz.png'), noch('fels.png')])
+  Promise.all([noch('holz.webp'), noch('fels.webp')])
     .then(i => {
       if (!gl.isTexture(dingT)) return;
       const c = dingeBild(...i);
@@ -33,6 +36,8 @@ function assets() {
       texture(reliefBild(c, DW / 2, DH / 2), 1, true, dingN);
     })
     .catch(() => {});
+  baumM = {};
+  baumB = gl.createBuffer();
   dyn = mesh();
   glow = mesh();
   skyM = mesh([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -133,6 +138,7 @@ function gemeinsam(p, g) {
   gl.uniformMatrix4fv(u.SM, false, g.SM);
   gl.uniform4f(u.L, ...g.lampe);
   gl.uniform3f(u.H, ...g.strahl);
+  gl.uniform4f(u.SK4, ...world.schattenLage);
   gl.uniform4f(u.WI, g.zeit * 9, g.zeit * 5, L.wolken, g.voll ? 1 : 0);
   gl.uniform3f(u.IR, ...world.himmel.ausgleich);
   gl.uniform1f(u.SP, g.spiegelt ? 1 : 0);
@@ -179,6 +185,32 @@ function spiegelblick(g, V, proj, e) {
   p[10] = C[2] * k + 1;
   p[14] = C[3] * k;
   return { ...g, E, PV: mul(p, M), voll: false, spiegelt: true };
+}
+/* Nahe Nadelbäume, nach Modell gebündelt */
+const wald = new Float32Array(8 * 600);
+function nadelwald(g, sicht, F) {
+  const [ex, , ez] = g.E,
+    nach = {};
+  for (const [d, t] of sicht) {
+    if (d > 80 + t.r) continue;
+    for (const b of t.baeume) {
+      const dx = b.x - ex,
+        dz = b.z - ez;
+      if (dx * dx + dz * dz < 6400 && dx * F[0] + dz * F[2] > -4) (nach[b.name] ||= []).push(b);
+    }
+  }
+  const namen = Object.keys(nach);
+  if (!namen.length) return;
+  gemeinsam(PR.baum, g);
+  lege(mitDeckung('zweig').t, 'A');
+  for (const n of namen) {
+    const l = nach[n].slice(0, 600);
+    l.forEach((b, i) => wald.set([b.x, b.y, b.z, b.h, Math.cos(b.d), Math.sin(b.d), b.hell, b.schnee], i * 8));
+    gl.bindBuffer(gl.ARRAY_BUFFER, baumB);
+    gl.bufferData(gl.ARRAY_BUFFER, wald.subarray(0, l.length * 8), gl.DYNAMIC_DRAW);
+    baumM[n] ||= mesh(baumNetz(...BAUMART[n]));
+    drawViele(baumM[n], baumB, l.length);
+  }
 }
 /* Wie viel Aufwand: 0 selbst regeln, 1 alles, 2 sparsam */
 const volleEffekte = () => OPT.grafik !== 2 && !(OPT.grafik === 0 && VIEW.schonen);
@@ -350,6 +382,7 @@ function render(dt) {
   const zz = ziele(W, H),
     B = world.boden;
   lege(world.himmel.env, 'EN');
+  lege(world.bergschatten, 'SB');
   /* Autos zuerst: Was sie verdecken, muss der Boden nicht mehr rechnen */
   const autos = (g, haube) => {
     const u = gemeinsam(PR.auto, g);
@@ -393,6 +426,7 @@ function render(dt) {
       for (const [, t] of liste) for (const [m, q] of t.parts) if (q === k) draw(m);
       return u;
     },
+    unter = u => gl.uniform4fv(u.BX, g.autos),
     boden = (g_, liste) => {
       lege(B[0].t, 'A');
       lege(B[1].t, 'B');
@@ -405,12 +439,13 @@ function render(dt) {
           lege(world.belag[s][0].t, 'R');
           lege(world.belag[s][1].t, 'RN');
           alle(PR.strasse, 'w' + s, u => {
+            unter(u);
             gl.uniform4f(u.GR, ...st.gr);
             gl.uniform4f(u.RO, ...q.ro);
-            gl.uniform4f(u.RP, q.rille, HW, q.hell ?? 1, 0);
+            gl.uniform4f(u.RP, q.rille, HW, q.hell ?? 1, q.grund || 0);
           });
         }
-      alle(PR.boden, 'boden', u => gl.uniform4f(u.GR, ...st.gr), g_, liste);
+      alle(PR.boden, 'boden', u => (unter(u), gl.uniform4f(u.GR, ...st.gr)), g_, liste);
       for (const t of fernsicht) for (const [m, k] of t.parts) if (k === 'boden') draw(m);
     },
     bauten = (g_, liste) => {
@@ -451,7 +486,7 @@ function render(dt) {
     }
   }
   lege(zz.spiegel.t, 'PL');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, zz.szene.f);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, zz.multi.f);
   gl.viewport(0, 0, W, H);
   gl.clear(gl.DEPTH_BUFFER_BIT);
   autos(g, hood);
@@ -476,11 +511,13 @@ function render(dt) {
     gl.uniform4f(u.FO, ...L.dunst);
     draw(skyM);
   }
-  /* Bewuchs */
+  /* Bewuchs: Die Deckung der Blätter bestimmt, wie viele der vier Proben sie füllen */
+  gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  nadelwald(g, sicht, F);
   bewuchs(g);
+  gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   /* Durchscheinendes: Kontaktschatten, Reifenspuren, dann Raumlicht, dann Staub, Flocken, Funken */
   const a = (((render.a ||= []).length = 0), render.a),
-    blk = [0, 0, 0],
     fl = (A, B2, C2, D2, uv, c, al) => {
       const [u0, v0, u1, v1] = uv;
       vtx(a, ...A, u0, v1, c, al);
@@ -511,17 +548,6 @@ function render(dt) {
         al,
       );
     }
-  const shadow = c => {
-    const y = at(T, c.dist ?? 0).y + edgeY(c.lat) + 0.03,
-      hoch = clamp(1 - (c.y - y) * 0.6, 0.1, 1),
-      sx = Math.sin(c.h),
-      cz = Math.cos(c.h),
-      pt = Math.sin(c.pitch || 0),
-      Q = (x, z) => [c.x + cz * x + sx * z, y + pt * z, c.z - sx * x + cz * z];
-    fl(Q(1.22, -2.55), Q(-1.22, -2.55), Q(-1.22, 2.55), Q(1.22, 2.55), FX.schatten, blk, (voll ? 0.5 : 0.72) * hoch);
-  };
-  shadow(P);
-  for (const r of seen) if (entf(r) < 150) shadow(r);
   const flecken = a.length / FL,
     gg = [];
   for (const p of parts) {
@@ -571,6 +597,7 @@ function render(dt) {
   draw(dyn, null, 0, flecken);
   gl.disable(gl.POLYGON_OFFSET_FILL);
   gl.disable(gl.BLEND);
+  sammle(zz);
   raumlicht(zz, skyM, g, L);
   gl.bindFramebuffer(gl.FRAMEBUFFER, zz.vorn.f);
   gl.enable(gl.BLEND);

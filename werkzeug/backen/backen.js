@@ -1,10 +1,10 @@
 /* Startet einen lokalen Server über die Quellpakete und lässt pflanzen.js im Browser rendern (Aufruf siehe README) */
 const http = require('http'), fs = require('fs'), path = require('path'), { chromium } = require('playwright');
 const [src, out, only = ''] = process.argv.slice(2), Q = path.resolve(src), Z = path.resolve(out);
-const TYP = { js: 'text/javascript', json: 'application/json', html: 'text/html', png: 'image/png', jpg: 'image/jpeg', glb: 'model/gltf-binary' };
+const TYP = { js: 'text/javascript', json: 'application/json', html: 'text/html', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', glb: 'model/gltf-binary' };
 (async () => {
   const s = http.createServer((q, a) => {
-    const u = decodeURIComponent(q.url.split('?')[0]), root = u.startsWith('/werk/') ? __dirname : Q, f = path.join(root, u.startsWith('/werk/') ? u.slice(6) : u);
+    const u = decodeURIComponent(q.url.split('?')[0]), [root, rest] = u.startsWith('/werk/') ? [__dirname, u.slice(6)] : u.startsWith('/spiel/') ? [path.join(__dirname, '../../js'), u.slice(7)] : u.startsWith('/bilder/') ? [path.join(__dirname, '../../bilder'), u.slice(8)] : [Q, u], f = path.join(root, rest);
     if (!f.startsWith(root) || !fs.existsSync(f)) return a.writeHead(404).end();
     a.writeHead(200, { 'content-type': TYP[f.split('.').pop()] || 'application/octet-stream' }).end(fs.readFileSync(f));
   });

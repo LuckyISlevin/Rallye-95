@@ -34,7 +34,7 @@ function cyc(key, after) {
   b.className = 'opt';
   const paint = () => {
     b.textContent = '';
-    b.append(pxText(name, 1, '#b9a9d6'), pxText(vals[OPT[key]], 1, '#ffe27a'));
+    b.append(pxText(name, 1, '#aebccd'), pxText(vals[OPT[key]], 1, '#ffd45a'));
     b.setAttribute('aria-label', name + ': ' + vals[OPT[key]]);
   };
   b.addEventListener('click', async () => {
@@ -99,54 +99,13 @@ const hintBox = () => {
   hintEl.style.minHeight = 'calc(var(--u)*8)';
   return hintEl;
 };
-/* Farbverlauf in festen Stufen */
-const shade = (c, f) => c.map(v => v * f);
-const ramp = (cols, n = 9) => {
-  const c = cols.map(rgb),
-    out = [];
-  for (let i = 0; i < n; i++) {
-    const f = (i / (n - 1)) * (c.length - 1),
-      k = Math.min(c.length - 2, f | 0);
-    out.push(blend(c[k], c[k + 1], f - k));
-  }
-  return t => out[clamp(Math.round(t * (n - 1)), 0, n - 1)];
-};
 function logo() {
-  const c = canvas(220, 40),
-    x = c.getContext('2d');
-  c.className = 'px';
-  c.style.cssText = 'width:calc(var(--u)*220);height:calc(var(--u)*40)';
-  c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', 'Rallye-95');
-  /* Chromverlauf: heller Himmel, dunkle Horizontlinie, glühender Boden. Dazu Fase und tiefer Schatten */
-  const layer = (col, dy = 0) => {
-      const o = canvas(220, 40);
-      text(o.getContext('2d'), 'Rallye-95', 0, dy, 4, col, 0, null);
-      return o;
-    },
-    t = layer('#fff'),
-    y = t.getContext('2d'),
-    r1 = ramp(['#fffdf0', '#ffe88a', '#ffb838'], 14),
-    r2 = ramp(['#8a1a1c', '#e2482d', '#ffb04a'], 14);
-  y.globalCompositeOperation = 'source-atop';
-  for (let j = 0; j < 28; j++) {
-    y.fillStyle = `rgb(${(j < 14 ? r1(j / 13) : r2((j - 14) / 13)).map(v => v | 0)})`;
-    y.fillRect(0, j, 220, 1);
-  }
-  const d = layer('#0e0a14'),
-    w = layer('#ffffff'),
-    e = layer('#7a1420');
-  for (let i = 7; i > 0; i--) x.drawImage(i > 4 ? d : e, Math.min(i, 5), i + 1);
-  for (const [i, j] of [
-    [0, 1],
-    [2, 1],
-    [1, 0],
-    [1, 2],
-  ])
-    x.drawImage(d, i, j);
-  x.drawImage(w, 1, 1);
-  x.drawImage(t, 0, 1, 219, 39, 1, 2, 219, 39);
-  return c;
+  const e = document.createElement('div');
+  e.className = 'logo';
+  e.setAttribute('role', 'img');
+  e.setAttribute('aria-label', 'Rallye-95');
+  e.innerHTML = '<b>RALLYE</b><i>95</i>';
+  return e;
 }
 async function go(fn) {
   goFullscreen();
@@ -171,13 +130,13 @@ const begin = (si, kind, pos) => {
   G.run = (G.run || 0) + 1;
   startRace(si, kind, pos);
   keepAwake(true);
-  if (!tiltOn() && touch) say2('Lenken mit den Pfeilen links', '#ffe27a', 3, 1);
+  if (!tiltOn() && touch) say2('Lenken mit den Pfeilen links', '#ffd45a', 3, 1);
 };
 function titleScreen() {
   menuScene();
   show(d => {
     const l = logo(),
-      s = pxText('Pixelrallye in fünf Etappen', 1, '#fff');
+      s = pxText('Rallye in fünf Etappen', 1, '#fff');
     d.append(
       l,
       s,
@@ -234,7 +193,7 @@ function versionButton() {
   b.type = 'button';
   const paint = (l, r, go) => {
     b.className = go ? 'opt go' : 'opt';
-    b.replaceChildren(pxText(l, 1, go ? '#fff' : '#b9a9d6'), pxText(r, 1, '#ffe27a'));
+    b.replaceChildren(pxText(l, 1, go ? '#fff' : '#aebccd'), pxText(r, 1, '#ffd45a'));
     b.setAttribute('aria-label', l + ': ' + r);
   };
   const idle = () => (UPD.neu ? paint('Update laden', UPD.neu, 1) : paint('Version ' + VERSION, 'Update suchen'));
@@ -273,14 +232,14 @@ function stageScreen() {
   show(d => {
     const b = store.get('zeiten', {}),
       g = document.createElement('div'),
-      head = row(pxText('Zeitfahren', 3, '#ffe27a'), sp(), btn('Zurück', titleScreen));
+      head = row(pxText('Zeitfahren', 3, '#ffd45a'), sp(), btn('Zurück', titleScreen));
     head.style.cssText = 'align-self:stretch;align-items:center';
     g.className = 'grid';
     STAGES.forEach((s, i) => {
       const k = btn(s.name, () => go(() => begin(i, 'time', 1)), { k: 1 }),
         t = b[s.id];
       k.className = 'opt';
-      k.append(pxText(t ? fmt(t) : s.info, 1, t ? '#9be36b' : '#b9a9d6'));
+      k.append(pxText(t ? fmt(t) : s.info, 1, t ? '#9be36b' : '#aebccd'));
       k.setAttribute('aria-label', s.name + ', ' + (t ? 'Bestzeit ' + fmt(t) : s.info));
       g.append(k);
     });
@@ -295,7 +254,7 @@ function optScreen() {
       ...['lenk', 'sens', 'level', 'cam', 'grafik', 'wisch', 'musikVol', 'fxVol', 'copilot'].map(k => cyc(k)),
       versionButton(),
     );
-    const head = row(pxText('Optionen', 3, '#ffe27a'), sp(), btn('Zurück', titleScreen));
+    const head = row(pxText('Optionen', 3, '#ffd45a'), sp(), btn('Zurück', titleScreen));
     head.style.cssText = 'align-self:stretch;align-items:center';
     d.append(head, g, hintBox());
     if (isIOS && !installed) hint('Vollbild: Teilen, dann zum Home-Bildschirm');
@@ -315,7 +274,7 @@ function pause() {
     g.className = 'grid';
     g.append(...['lenk', 'sens', 'cam', 'musikVol', 'fxVol'].map(k => cyc(k)));
     d.append(
-      pxText('Pause', 3, '#ffe27a'),
+      pxText('Pause', 3, '#ffd45a'),
       row(
         btn(
           'Weiter',
@@ -347,14 +306,14 @@ function resultScreen(ok) {
       last = G.stage === STAGES.length - 1,
       champ = ok && cup && last && G.pos === 1;
     const line = (a, b, c = '#fff') => {
-      const r = row(pxText(a, 1, '#b9a9d6'), pxText(b, 1, c));
+      const r = row(pxText(a, 1, '#aebccd'), pxText(b, 1, c));
       return r;
     };
     d.append(
       pxText(
         !ok ? 'Zeit ist um' : champ ? 'Rallyemeister!' : cup && last ? 'Endstand' : STAGES[G.stage].name,
         3,
-        ok ? '#ffe27a' : '#ff6b4a',
+        ok ? '#ffd45a' : '#ff6b4a',
       ),
     );
     if (ok && cup) d.append(pxText('Platz ' + G.pos, 4, champ ? '#9be36b' : '#fff'));
@@ -386,17 +345,7 @@ function resultScreen(ok) {
   b.id = 'pauseBtn';
   b.type = 'button';
   b.setAttribute('aria-label', 'Pause');
-  const c = canvas(14, 14),
-    x = c.getContext('2d');
-  c.className = 'px';
-  c.style.cssText = 'width:calc(var(--u)*14);height:calc(var(--u)*14)';
-  x.fillStyle = '#1b1420';
-  x.fillRect(1, 1, 5, 13);
-  x.fillRect(9, 1, 5, 13);
-  x.fillStyle = '#fff';
-  x.fillRect(0, 0, 5, 12);
-  x.fillRect(8, 0, 5, 12);
-  b.append(c);
+  b.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2v10M10 2v10"/></svg>';
   b.style.right = 'var(--sr)';
   b.addEventListener('click', pause);
   ui.append(b);
@@ -416,7 +365,7 @@ let last = 0,
 /* Solange die Fotos einer Etappe noch laden, liegt ein ruhiges Bild darüber und der Start wartet.
    Bei schlechtem Netz geht es nach zwölf Sekunden trotzdem los, die Bilder kommen dann nach */
 const vorhang = $('lade');
-vorhang.append(pxText('Etappe wird geladen', 1, '#b9a9d6'));
+vorhang.append(pxText('Etappe wird geladen', 1, '#aebccd'));
 function vorhangAuf(now) {
   world.seit ??= now;
   wartet = !world.fertig && now - world.seit < 12000;
@@ -431,7 +380,7 @@ function frame(now) {
   last = now;
   autoDetail(ms);
 }
-/* Schafft das Handy über drei Sekunden keine 45 Bilder, wird das 3D-Bild eine Stufe gröber.
+/* Schafft das Handy über drei Sekunden keine 45 Bilder, wird das 3D-Bild eine Stufe kleiner gerechnet.
    Bringt das nichts, bremst etwas anderes (etwa der Stromsparmodus): dann zurück und nicht weiter probieren */
 let slowN = 0,
   slowT = 0,
@@ -445,7 +394,7 @@ function autoDetail(ms) {
   const avg = slowT / slowN;
   slowN = slowT = 0;
   if (avg > 22 && OPT.grafik === 0 && !VIEW.schonen) {
-    /* zuerst die teuren Lichteffekte weglassen, erst danach gröbere Pixel */
+    /* zuerst die teuren Lichteffekte weglassen, erst danach die Auflösung */
     VIEW.schonen = true;
     return;
   }
@@ -453,7 +402,7 @@ function autoDetail(ms) {
     VIEW.grob--;
     settled = true;
     layout();
-  } else if (avg > 22 && VIEW.gH > 170) {
+  } else if (avg > 22 && (VIEW.grob || 0) < 3) {
     before = avg;
     VIEW.grob = (VIEW.grob || 0) + 1;
     layout();

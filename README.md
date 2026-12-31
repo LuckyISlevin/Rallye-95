@@ -1,6 +1,6 @@
 # Rallye-95
 
-Pixel-Rallyespiel fürs Handy im Querformat. Lenken durch Neigen, Gas und Bremse per Touch. Reines HTML, CSS und JavaScript mit WebGL 2 (iPhone ab iOS 15), ohne Build-Schritt und ohne Bibliotheken.
+Rallyespiel fürs Handy im Querformat. Lenken durch Neigen, Gas und Bremse per Touch. Reines HTML, CSS und JavaScript mit WebGL 2 (iPhone ab iOS 15), ohne Build-Schritt und ohne Bibliotheken.
 
 ## Starten
 
@@ -24,13 +24,14 @@ Pixel-Rallyespiel fürs Handy im Querformat. Lenken durch Neigen, Gas und Bremse
 | Datei | Inhalt |
 |---|---|
 | `js/version.js` | Versionsnummer |
-| `js/base.js` | Helfer, Speicher, Pixelfont |
+| `js/base.js` | Helfer, Speicher, Schrift |
 | `js/stages.js` | Etappen: Streckenverlauf als Kurzschrift (oben in der Datei erklärt), Farben, Bewuchs |
 | `js/track.js` | Streckenberechnung, Richttempo, Ansagen des Copiloten |
-| `js/gl.js` | WebGL 2: Shader, Texturen, Netzbausteine, Pixel-Nachbearbeitung |
+| `js/gl.js` | WebGL 2: Shader, Texturen, Netzbausteine, Nachbearbeitung |
 | `js/dinge.js` | Im Code gemalte Texturen für Gebautes, Staub, Schatten |
 | `js/tafeln.js` | Lage der Pflanzen, Tiere und Zuschauer in ihren Bildern (erzeugt) |
-| `js/welt.js` | Landschaft, Fernsicht, Fahrbahn, Bewuchs, Häuser, Zäune |
+| `js/baum.js` | Nadelbäume als 3D-Netz |
+| `js/welt.js` | Landschaft, Fernsicht, Fahrbahn, Bewuchs, Felsen, Häuser, Zäune, Strommasten |
 | `js/cars.js` | Autos: Form, Lackierung, Fugen |
 | `js/audio.js` | Einstellungen, Schwierigkeit, Fahrgeräusche, Effekte, Musikwiedergabe, Sprachausgabe |
 | `js/music.js` | Die sechs Musikstücke als Noten und ihr Synthesizer, läuft als Web Worker |
@@ -40,7 +41,7 @@ Pixel-Rallyespiel fürs Handy im Querformat. Lenken durch Neigen, Gas und Bremse
 | `js/update.js` | Versionsprüfung und Update |
 | `js/ui.js` | Menüs und Hauptschleife |
 | `sw.js` | Offline-Cache, neue Dateien dort in `FILES` eintragen |
-| `bilder/` | Pixelbilder für Böden, Himmel und Bewuchs |
+| `bilder/` | Bilder für Böden, Himmel und Bewuchs |
 | `werkzeug/backen/` | Erzeugt `bilder/` und `js/tafeln.js`, wird zum Spielen nicht gebraucht |
 
 `js/gfx.js` und `js/atlas.js` sind leer, müssen aber bleiben: Der Update-Knopf der Versionen bis 1.4.1 lädt sie noch einmal.
@@ -49,15 +50,15 @@ Bis auf `music.js` und `sw.js` werden die Skripte in dieser Reihenfolge geladen 
 
 ## So entsteht das Bild
 
-1. Die Szene wird in etwa 300 Zeilen Höhe gerechnet: Schattenkarte, Spiegelbild, Autos und Landschaft, Raumlicht, Staub.
-2. Danach kommen Bewegungsunschärfe, Umrisse, Lichtstrahlen, Lichtschein, Farbstimmung und eine Farbreduktion mit festem 4x4-Raster.
-3. Das Ergebnis wird ohne Weichzeichnen auf ganze Vielfache vergrößert.
+1. Die Szene wird mit bis zu 720 Zeilen und vierfacher Kantenglättung gerechnet: Schattenkarte, Spiegelbild, Autos und Landschaft, Raumlicht, Staub.
+2. Danach kommen Bewegungsunschärfe, Lichtstrahlen, Lichtschein, Nachschärfen, Farbstimmung und leichtes Filmkorn.
+3. Das Ergebnis wird weich auf den Bildschirm vergrößert, die Anzeigen liegen in voller Geräteauflösung darüber.
 
 | Technik | Wo |
 |---|---|
 | Procedural Noise | `rauschen` in `gl.js`: Wolkenschatten, Bodenflecken, Staub, Dunst |
-| Normal Maps | `bilder/*-n.png`, für Gebautes `reliefBild`, für Fugen am Auto die Maske aus `carMaske` |
-| Roughness | `bilder/*-r.png`, landet im vierten Kanal der Normalenkarte, Glanz nach GGX |
+| Normal Maps | `bilder/*-n.webp`, für Gebautes `reliefBild`, für Fugen am Auto die Maske aus `carMaske` |
+| Roughness | `bilder/*-r.webp`, landet im vierten Kanal der Normalenkarte, Glanz nach GGX |
 | Ambient Occlusion | `RAUMFS`, Kanal r |
 | HDRI Sky | `envBild`: Gleitkomma-Umgebung aus dem Himmelsbild, Helligkeit über Weiß und Sonne sind ergänzt |
 | Soft Shadows | `schatten`: Der Übergang wird mit dem Abstand zum Schattenwerfer breiter |
@@ -68,14 +69,16 @@ Bis auf `music.js` und `sw.js` werden die Skripte in dieser Reihenfolge geladen 
 | Motion Blur | `FERTIGFS`, abschaltbar in den Optionen |
 | Color Grading | `farbtafel`, Werte je Etappe unter `licht.farbe` in `stages.js` |
 
-In den Optionen steht „Grafik“ auf Automatisch: Fällt die Bildrate unter 45, entfallen zuerst Raumlicht, Spiegelbild, weiche Schatten und Unschärfe, danach werden die Pixel gröber.
+In den Optionen steht „Grafik“ auf Automatisch: Fällt die Bildrate unter 45, entfallen zuerst Raumlicht, Spiegelbild, weiche Schatten und Unschärfe, danach sinkt die Auflösung.
 
-Der Stand vor diesem Umbau liegt im Branch `pixel-version-1.4.1`.
+Fichten stehen nah als 3D-Netz und ab etwa 75 m als Bild. Bergschatten kommen aus einer eigenen Karte je Etappe (`bergschatten` in `welt.js`).
+
+Die früheren Pixel-Fassungen liegen in den Branches `pixel-version-2.1.0` und `pixel-version-1.4.1`.
 
 ## Herkunft der Bilder
 
-- Böden und Himmel: Material von Poly Haven und ambientCG (CC0), bezogen über das npm-Paket `aframe-enviropacks` (MIT), danach in Pixelgrafik umgerechnet.
-- Pflanzen und Felsen: eigene Bilder aus `ez-tree` (MIT, Daniel Greenheck), gerendert mit `three.js` (MIT).
+- Böden und Himmel: Material von Poly Haven und ambientCG (CC0), bezogen über das npm-Paket `aframe-enviropacks` (MIT). Schnee, Winterhimmel und Fichtenzweige sind eigene Bilder (`fotos.py`, `zweig.py`).
+- Laubbäume und kleine Pflanzen: eigene Bilder aus `ez-tree` (MIT, Daniel Greenheck), gerendert mit `three.js` (MIT).
 - Autos, Zuschauer, Tiere, Gebäude, Klänge und Musik entstehen im eigenen Code.
 
 ## Neue Version veröffentlichen

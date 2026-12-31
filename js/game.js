@@ -291,7 +291,7 @@ let P,
   cam = { x: 0, y: 0, z: 0, h: 0, sh: 0 },
   msg = null,
   note = null;
-const say2 = (t, col = '#ffe27a', d = 2, k = 3) => {
+const say2 = (t, col = '#ffd45a', d = 2, k = 3) => {
   msg = { t, col, d, k };
 };
 function startRace(si, kind, startPos) {
@@ -525,7 +525,11 @@ function tick(dt) {
         P.sk = 0;
         const fx = Math.sin(P.h),
           fz = Math.cos(P.h);
-        const cur = [-0.7, 0.7].map(o => [P.x - fx * 1.28 - fz * o, P.y + 0.035, P.z - fz * 1.28 + fx * o]);
+        const cur = [-0.7, 0.7].map(o => [
+          P.x - fx * 1.28 - fz * o,
+          P.y + 0.035 + world.relief(P.s - 1.28, P.lat + o),
+          P.z - fz * 1.28 + fx * o,
+        ]);
         if (P.lastSk && P.skN === G.t0)
           skids.push([P.lastSk, cur, clamp(0.25 + q * 0.07, 0.3, P.surf === 'asphalt' ? 0.7 : 0.5)]);
         P.lastSk = cur;
@@ -573,7 +577,7 @@ function tick(dt) {
       G.tl += T.ref[G.cp] * LEVEL[OPT.level].time;
       G.ext = 2;
     }
-    say2(last ? 'Letzter Abschnitt' : G.kind === 'cup' ? 'Zeit verlängert' : 'Checkpoint', '#ffe27a', 2, 2);
+    say2(last ? 'Letzter Abschnitt' : G.kind === 'cup' ? 'Zeit verlängert' : 'Checkpoint', '#ffd45a', 2, 2);
     if (last) musicHurry();
     SFX[last ? 'lap' : 'check']();
   }
@@ -586,7 +590,7 @@ function tick(dt) {
       note = { n, d: 2.8 };
       say(n.txt);
       /* Wer noch nie gedriftet ist, bekommt vor passenden Kurven den Tipp dazu */
-      if (n.c >= 1 && n.c <= 3 && !msg && !store.get('drift', 0)) say2('Drift: kurz bremsen, Gas halten', '#ffe27a', 2.6, 1);
+      if (n.c >= 1 && n.c <= 3 && !msg && !store.get('drift', 0)) say2('Drift: kurz bremsen, Gas halten', '#ffd45a', 2.6, 1);
     }
   }
   G.wrong = Math.cos(P.h - P.th) < -0.2 && P.v > 2 ? G.wrong + dt : 0;
@@ -695,8 +699,8 @@ const STAUB = {
   schotter: [1.3, 1, 0.8],
   asphalt: [0.9, 0.5, 1.2],
   matsch: [0.6, 0.95, 1.7],
-  schnee: [1.15, 1, 0.95],
-  eis: [0.8, 0.6, 1.3],
+  schnee: [1.7, 1, 0.72],
+  eis: [1.2, 0.7, 1],
 };
 function dust(c, n) {
   const st = world.st,
@@ -715,7 +719,7 @@ function dust(c, n) {
       y: c.y + 0.12,
       vx: (Math.random() - 0.5) * 2.2 + c.vx * 0.5,
       vz: (Math.random() - 0.5) * 2.2 + c.vz * 0.5,
-      vy: 0.5 + Math.random() * (k === 'matsch' ? 2 : 1.1),
+      vy: 0.5 + Math.random() * (k === 'matsch' ? 2 : k === 'schnee' ? 2.6 : 1.1),
       l: 1,
       f: f * (0.55 + Math.random() * 0.4),
       b: (Math.random() * 4) | 0,
@@ -743,7 +747,7 @@ function dust(c, n) {
       c: col.map(v => v * (k === 'schnee' ? 1 : 0.55)),
     });
   }
-  if (parts.length > 170) parts.splice(0, parts.length - 170);
+  if (parts.length > 300) parts.splice(0, parts.length - 300);
 }
 
 /* ---------- Anzeigen im Rennen ---------- */
@@ -751,41 +755,30 @@ const fmt = t => {
   const c = Math.max(0, Math.round(t * 100));
   return ((c / 6000) | 0) + "'" + String(((c / 100) | 0) % 60).padStart(2, '0') + '.' + String(c % 100).padStart(2, '0');
 };
-/* Fläche mit gestuftem Verlauf, heller Ober- und dunkler Unterkante */
-function plate(c, x, y, w, h, col, on = 0) {
-  const q = rgb(col),
-    n = 5;
-  x = Math.round(x);
-  y = Math.round(y);
-  c.fillStyle = '#0e0a14';
-  c.fillRect(x - 2, y - 1, w + 4, h + 2);
-  c.fillRect(x - 1, y - 2, w + 2, h + 4);
-  for (let i = 0; i < n; i++) {
-    const t = on ? (n - 1 - i) / (n - 1) : i / (n - 1),
-      j = Math.round((i * h) / n);
-    c.fillStyle = `rgb(${shade(q, 1.28 - t * 0.56).map(v => Math.min(255, v) | 0)})`;
-    c.fillRect(x, y + j, w, Math.round(((i + 1) * h) / n) - j);
-  }
-  c.fillStyle = on ? '#00000055' : '#ffffff66';
-  c.fillRect(x, y, w, 1);
-  c.fillRect(x, y, 1, h);
-  c.fillStyle = on ? '#ffffff44' : '#00000066';
-  c.fillRect(x, y + h - 1, w, 1);
-  c.fillRect(x + w - 1, y, 1, h);
+/* Fläche aus dunklem Glas, gedrückt in der Farbe der Taste */
+function plate(c, x, y, w, h, col, on = 0, r = 5) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  c.fillStyle = col;
+  c.fill();
+  c.lineWidth = 0.8;
+  c.strokeStyle = on ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.28)';
+  c.stroke();
 }
+const GLASART = 'rgba(14,20,30,.42)';
 function pedal(x, y, w, h, on, col, label) {
-  const c = hud,
-    d = on ? 2 : 0;
-  c.globalAlpha = on ? 0.95 : 0.74;
-  plate(c, x, y + d, w, h - d, on ? col : '#5a5470', on);
-  for (let j = 7; j < h - 14; j += 6) {
-    c.fillStyle = '#0e0a14';
-    c.fillRect((x + 5) | 0, (y + j + d) | 0, w - 10, 2);
-    c.fillStyle = '#ffffff40';
-    c.fillRect((x + 5) | 0, (y + j + d + 2) | 0, w - 10, 1);
+  const c = hud;
+  plate(c, x, y, w, h, on ? col : GLASART, on, 7);
+  c.lineCap = 'round';
+  c.lineWidth = 1.6;
+  c.strokeStyle = on ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.45)';
+  c.beginPath();
+  for (let j = 8; j < h - 14; j += 5.5) {
+    c.moveTo(x + 9, y + j);
+    c.lineTo(x + w - 9, y + j);
   }
-  c.globalAlpha = 1;
-  textO(c, label, x + w / 2, y + h - 10 + d / 2, 1, '#fff', 0.5);
+  c.stroke();
+  text(c, label, x + w / 2, y + h - 10.5, 1, '#fff', 0.5);
 }
 function drawHud() {
   const { W, H, u } = VIEW,
@@ -795,24 +788,20 @@ function drawHud() {
     sb = H - VIEW.sb / u - 8;
   c.clearRect(0, 0, W, H);
   if (G.mode !== 'race' || G.paused || $('ui').querySelector('.screen.on')) return;
-  const T = world.T,
-    R = (col, x, y, w, h) => {
-      c.fillStyle = col;
-      c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-    };
+  const T = world.T;
   if (G.kind === 'cup') {
-    textO(c, 'Position', sl, 8, 1, '#ffe27a');
+    textO(c, 'Position', sl, 8, 1, '#ffd45a');
     textO(c, G.pos, sl, 18, 3);
     textO(c, '/15', sl + textW(G.pos, 3) + 4, 32, 1);
     const low = G.tl < 10 && !G.over;
-    textO(c, 'Zeit', W / 2, 6, 1, '#ffe27a', 0.5);
+    textO(c, 'Zeit', W / 2, 6, 1, '#ffd45a', 0.5);
     textO(c, Math.ceil(G.tl), W / 2, 16, 4, G.ext ? '#9be36b' : low && G.t % 0.5 < 0.25 ? '#ff6b4a' : '#fff', 0.5);
   } else {
-    textO(c, 'Gesamt', W / 2, 6, 1, '#ffe27a', 0.5);
+    textO(c, 'Gesamt', W / 2, 6, 1, '#ffd45a', 0.5);
     textO(c, fmt(G.total), W / 2, 16, 2, '#fff', 0.5);
   }
   const rx = sr - 34;
-  textO(c, G.kind === 'cup' ? `Etappe ${G.stage + 1}/${STAGES.length}` : STAGES[G.stage].name, rx, 8, 1, '#ffe27a', 1);
+  textO(c, G.kind === 'cup' ? `Etappe ${G.stage + 1}/${STAGES.length}` : STAGES[G.stage].name, rx, 8, 1, '#ffd45a', 1);
   if (G.kind === 'cup') textO(c, fmt(G.total), rx, 18, 2, '#fff', 1);
   else if (G.old) textO(c, 'Best ' + fmt(G.old), rx, 18, 1, '#9be36b', 1);
   roadMap(c, sl, G.kind === 'cup' ? 44 : 8);
@@ -828,10 +817,19 @@ function drawHud() {
         [p.L, '◀', IN.l],
         [p.R, '▶', IN.r],
       ]) {
-        c.globalAlpha = k ? 0.95 : 0.72;
-        plate(c, q[0], sb - 38, q[1], 38, k ? '#e2482d' : '#5a5470', k);
-        c.globalAlpha = 1;
-        textO(c, ch, q[0] + 19, sb - 30, 3, '#fff', 0.5);
+        plate(c, q[0], sb - 38, q[1], 38, k ? '#e2482d' : GLASART, k, 7);
+        const m = q[0] + 19,
+          d = ch === '◀' ? -1 : 1;
+        c.beginPath();
+        c.moveTo(m + 7 * d, sb - 19);
+        c.lineTo(m - 5 * d, sb - 27);
+        c.lineTo(m - 5 * d, sb - 11);
+        c.closePath();
+        c.lineJoin = 'round';
+        c.lineWidth = 3;
+        c.fillStyle = c.strokeStyle = '#fff';
+        c.fill();
+        c.stroke();
       }
   }
   /* Tacho */
@@ -841,19 +839,32 @@ function drawHud() {
     ty = sb - 30;
   textO(c, Math.round(kmh), cx + 6, ty, 3, '#fff', 1);
   textO(c, 'km/h', cx + 12, ty + 14);
-  textO(c, P.v < -0.5 ? 'R' : g, cx + 12, ty - 4, 2, '#ffe27a');
+  textO(c, P.v < -0.5 ? 'R' : g, cx + 12, ty - 4, 2, '#ffd45a');
+  /* Drehzahl als durchgehender Balken mit rotem Bereich */
+  const balken = (x, y, w, h, t, col) => {
+    c.beginPath();
+    c.roundRect(x, y, w, h, h / 2);
+    c.fillStyle = 'rgba(8,12,20,.45)';
+    c.fill();
+    if (t < 0.02) return;
+    c.beginPath();
+    c.roundRect(x, y, Math.max(h, w * Math.min(1, t)), h, h / 2);
+    c.fillStyle = col;
+    c.fill();
+  };
   const rp = G.rpm || 0;
-  for (let i = 0; i < 20; i++)
-    R(i / 20 < rp ? (i > 16 ? '#ff6b4a' : i > 12 ? '#ffe27a' : '#9be36b') : '#1b1420', cx - 42 + i * 4, ty + 25, 3, 5);
+  balken(cx - 42, ty + 25, 80, 3.6, rp, rp > 0.84 ? '#ff5a3c' : rp > 0.65 ? '#ffd45a' : '#f4f6fa');
   if (P.drift && P.driftT > 0.15 && !G.over) {
     /* Driftanzeige: Balken zeigt den Winkel */
-    textO(c, 'Drift', cx - 42, ty - 10, 1, P.beta > 0.42 ? '#ff9a3c' : '#ffe27a');
-    R('#0e0a14', cx - 10, ty - 10, 34, 7);
-    R(P.beta > 0.42 ? '#ff9a3c' : '#ffe27a', cx - 9, ty - 9, clamp(P.beta / 0.6, 0, 1) * 32, 5);
-    R('#ffffff66', cx - 9, ty - 9, clamp(P.beta / 0.6, 0, 1) * 32, 1);
+    const col = P.beta > 0.42 ? '#ff9a3c' : '#ffd45a';
+    textO(c, 'Drift', cx - 42, ty - 11, 1, col);
+    balken(cx - 12, ty - 9, 50, 3.6, P.beta / 0.6, col);
   } else if (tiltOn()) {
-    R('#1b1420', cx - 31, ty - 10, 62, 3);
-    R('#fff', cx + IN.steer * 28 - 2, ty - 11, 5, 5);
+    balken(cx - 31, ty - 9, 62, 2.4, 0, '#fff');
+    c.beginPath();
+    c.arc(cx + IN.steer * 28, ty - 7.8, 2.8, 0, TAU);
+    c.fillStyle = '#fff';
+    c.fill();
   }
   /* Kurvenansage klein oben rechts, die Fahrbahn bleibt frei */
   if (note && !G.over) {
@@ -866,9 +877,9 @@ function drawHud() {
   }
   if (G.t < 0) {
     const n = Math.ceil(-G.t);
-    if (n <= 3) textO(c, n, W / 2, H / 2 - 28, 8, '#ffe27a', 0.5);
+    if (n <= 3) textO(c, n, W / 2, H / 2 - 28, 8, '#ffd45a', 0.5);
     else {
-      textO(c, STAGES[G.stage].name, W / 2, H / 2 - 30, textW(STAGES[G.stage].name, 4) < W - 20 ? 4 : 3, '#ffe27a', 0.5);
+      textO(c, STAGES[G.stage].name, W / 2, H / 2 - 30, textW(STAGES[G.stage].name, 4) < W - 20 ? 4 : 3, '#ffd45a', 0.5);
       textO(c, STAGES[G.stage].info, W / 2, H / 2 + 4, 1, '#fff', 0.5);
     }
   } else if (G.wrong > 1) textO(c, 'Falsche Richtung', W / 2, H / 2 - 10, 2, G.t % 0.6 < 0.3 ? '#ff6b4a' : '#fff', 0.5);
@@ -888,133 +899,72 @@ function roadMap(c, x, y) {
   roadMap.run = G.run;
   const sh = Math.sin(roadMap.h),
     ch = Math.cos(roadMap.h),
-    put = (px, pz, s, col) => {
+    ort = (px, pz) => {
       const dx = px - P.x,
         dz = pz - P.z;
+      return [cx - (dx * ch - dz * sh) * k, cy - (dx * sh + dz * ch) * k];
+    },
+    punkt = (px, pz, r, col) => {
+      c.beginPath();
+      c.arc(...ort(px, pz), r, 0, TAU);
       c.fillStyle = col;
-      c.fillRect(Math.round(cx - (dx * ch - dz * sh) * k - s / 2), Math.round(cy - (dx * sh + dz * ch) * k - s / 2), s, s);
+      c.fill();
     };
   c.save();
-  c.globalAlpha = 0.42;
-  plate(c, x, y, w, h, '#2c2a4a');
-  c.globalAlpha = 1;
+  plate(c, x, y, w, h, GLASART);
   c.beginPath();
-  c.rect(x, y, w, h);
+  c.roundRect(x, y, w, h, 5);
   c.clip();
   const s0 = Math.max(0, P.s - 60),
     s1 = Math.min(T.L, P.s + 280);
-  for (const [size, col] of [
-    [6, '#1b1420'],
-    [4, '#c9cfe4'],
-    [2, '#fff'],
-  ])
-    for (let s = s0; s < s1; s += 4) {
-      const p = at(T, s);
-      put(p.x, p.z, size, col);
-    }
+  c.lineJoin = c.lineCap = 'round';
+  c.beginPath();
+  for (let s = s0; s < s1; s += 6) {
+    const p = at(T, s);
+    c.lineTo(...ort(p.x, p.z));
+  }
+  for (const [b, col] of [
+    [6, 'rgba(8,12,20,.55)'],
+    [3.6, '#fff'],
+  ]) {
+    c.lineWidth = b;
+    c.strokeStyle = col;
+    c.stroke();
+  }
   for (const s of [T.start, ...T.cps, T.goal])
-    if (s > s0 && s < s1)
-      for (let l = -10; l <= 10; l += 4) {
-        const p = at(T, s, l);
-        put(p.x, p.z, 2, s === T.goal ? '#e2482d' : '#f3a01a');
-      }
-  for (const r of rivals) if (r.x != null) put(r.x, r.z, 3, '#3e7bd6');
-  put(P.x, P.z, 5, '#1b1420');
-  put(P.x, P.z, 3, '#e2482d');
+    if (s > s0 && s < s1) {
+      const a = at(T, s, -11),
+        b = at(T, s, 11);
+      c.beginPath();
+      c.moveTo(...ort(a.x, a.z));
+      c.lineTo(...ort(b.x, b.z));
+      c.lineWidth = 1.8;
+      c.strokeStyle = s === T.goal ? '#ff4a30' : '#ffb52e';
+      c.stroke();
+    }
+  for (const r of rivals) if (r.x != null) punkt(r.x, r.z, 1.7, '#2f78e0');
+  punkt(P.x, P.z, 3.2, '#fff');
+  punkt(P.x, P.z, 2.3, '#e2371f');
   c.restore();
   const km = Math.max(0, T.goal - P.s) / 1000;
   textO(c, km.toFixed(2).replace('.', ',') + ' km', x + w / 2, y + h + 4, 1, km < 0.5 ? '#9be36b' : '#fff', 0.5);
 }
-/* Symbole der Ansage als 20x20-Pixelbild: Pfeil je schärfer desto stärker gebogen, Sprungkuppe, Eiskristall */
-const ICONS = [
-  [
-    '..........##',
-    '.........###',
-    '........####',
-    '..........##',
-    '.........##.',
-    '........##..',
-    '.......##...',
-    '.......##...',
-    '.......##...',
-    '.......##...',
-    '.......##...',
-    '.......##...',
-  ],
-  [
-    '.........#..',
-    '.........##.',
-    '....#######.',
-    '...########.',
-    '..###....##.',
-    '..##.....#..',
-    '..##........',
-    '..##........',
-    '..##........',
-    '..##........',
-    '..##........',
-    '..##........',
-  ],
-  [
-    '............',
-    '........#...',
-    '........##..',
-    '.#########..',
-    '.##########.',
-    '.#########..',
-    '.##.....##..',
-    '.##.....#...',
-    '.##.........',
-    '.##.........',
-    '.##.........',
-    '.##.........',
-  ],
-  [
-    '...#####....',
-    '..#######...',
-    '.###...###..',
-    '.##.....##..',
-    '.##.....##..',
-    '.##.....##..',
-    '.##.....##..',
-    '.##...######',
-    '.##....####.',
-    '.##.....##..',
-    '.##.........',
-    '.##.........',
-  ],
-  [
-    '............',
-    '............',
-    '......##....',
-    '.....####...',
-    '....######..',
-    '......##....',
-    '............',
-    '....####....',
-    '..########..',
-    '.####..####.',
-    '###......###',
-    '............',
-  ],
-  [
-    '.....##.....',
-    '..#..##..#..',
-    '...#.##.#...',
-    '.#..####..#.',
-    '..##.##.##..',
-    '############',
-    '############',
-    '..##.##.##..',
-    '.#..####..#.',
-    '...#.##.#...',
-    '..#..##..#..',
-    '.....##.....',
-  ],
-];
+/* Symbole der Ansage in einem Feld von 20x20: Pfeil je schärfer desto stärker gebogen, Sprungkuppe, Eiskristall */
+const ZEICHEN = [
+  'M7 16V11C7 8 9 7 12.5 5M8.6 4.4L13 4.6L11.4 8.6',
+  'M6.5 16V11.5Q6.5 8 10 8H14M11 4.8L14.4 8L11 11.2',
+  'M6.5 16V7.5H14M11 4.2L14.4 7.5L11 10.8',
+  'M6 16V8.5Q6 5 9.2 5Q12.6 5 12.6 8.5V14M9.4 11.2L12.6 14.6L15.8 11.2',
+  'M4 15Q7 15 8.5 12Q10 9.6 11.5 12Q13 15 16 15M10 8V3.6M7.6 5.8L10 3.4L12.4 5.8',
+  'M10 3.5V16.5M4.4 6.8L15.6 13.2M15.6 6.8L4.4 13.2M8 4.8L10 6.6L12 4.8M8 15.2L10 13.4L12 15.2',
+].map(d => new Path2D(d));
 function arrow(c, x, y, dir, k) {
-  c.fillStyle = '#fff';
-  ICONS[k].forEach((row, j) =>
-    [...row].forEach((q, i) => q === '#' && c.fillRect(x + 4 + (dir < 0 ? 11 - i : i), y + 4 + j, 1, 1)),
-  );
+  c.save();
+  c.translate(x + (dir < 0 ? 20 : 0), y);
+  if (dir < 0) c.scale(-1, 1);
+  c.lineWidth = k === 5 ? 1.5 : 2.3;
+  c.lineCap = c.lineJoin = 'round';
+  c.strokeStyle = '#fff';
+  c.stroke(ZEICHEN[k]);
+  c.restore();
 }

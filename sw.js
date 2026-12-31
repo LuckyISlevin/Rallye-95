@@ -7,11 +7,11 @@ const FILES = [
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  ...'version base stages track gl dinge tafeln welt cars audio music input game bild update ui'
+  ...'version base stages track gl dinge tafeln baum welt cars audio music input game bild update ui'
     .split(' ')
     .map(n => `js/${n}.js`),
 ];
-/* Bilder: rund 3 MB. Sie kommen beim Einrichten nach und nach dazu und dürfen einzeln fehlen */
+/* Bilder: rund 7,5 MB. Sie kommen beim Einrichten nach und nach dazu und dürfen einzeln fehlen */
 const FOTOS = [
   ...'asphalt eis erde fels gras matsch moosfels sand sandstein schnee schneefahrbahn schotter waldboden wiese'
     .split(' ')
@@ -19,12 +19,16 @@ const FOTOS = [
   ...'alpenpass bayerwald duenental kueste polarnacht'.split(' ').flatMap(n => [`tafel-${n}`, `tafel-${n}-a`, `tafel-${n}-n`]),
   'holz',
   'wasser-n',
+  'zweig',
+  'zweig-a',
 ]
-  .map(n => `bilder/${n}.png`)
-  .concat('alpenpass bayerwald duenental kueste polarnacht'.split(' ').map(n => `bilder/himmel-${n}.png`));
+  .map(n => `bilder/${n}.webp`)
+  .concat('alpenpass bayerwald duenental kueste polarnacht'.split(' ').map(n => `bilder/himmel-${n}.jpg`));
 
 const fotos = async () => {
   const c = await caches.open(CACHE);
+  // Bilder der Versionen bis 2.1.0 wegräumen
+  for (const r of await c.keys()) if (/\/bilder\/.*\.png$/.test(r.url)) await c.delete(r);
   for (const f of FOTOS) if (!(await c.match(f))) await c.add(f).catch(() => {});
 };
 
