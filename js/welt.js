@@ -576,7 +576,7 @@ function buildWorld(si) {
     hAt,
     tiles: nah.fertig(),
     fern: fern.fertig(),
-    himmel: himmel(st),
+    himmel: himmel(st, sonneBei(az, (L.scheibe ?? L.sonne[1]) * grad)),
     tafel: tafel(st.id),
     boden: [ga, gb, gc, ga + '-n', gc + '-n'].map(k => bild(k)),
     belag: Object.fromEntries([...new Set(T.surf)].map(s => [s, [bild(BELAG[s].bild), bild(BELAG[s].bild + '-n')]])),
@@ -600,7 +600,7 @@ function buildWorld(si) {
 }
 /* Aussehen der Beläge: Bild, Maßstab, Glanz, Pfützen, Markierung, Tiefe der Spurrillen */
 const BELAG = {
-  schotter: { bild: 'schotter', ro: [3.4, 0, 0, 0], rille: 0.75 },
+  schotter: { bild: 'schotter', ro: [3.4, 0, 0, 0], hell: 0.8, rille: 0.75 },
   asphalt: { bild: 'asphalt', ro: [3, 0.16, 0, 1], rille: 0 },
   matsch: { bild: 'matsch', ro: [4.2, 0.18, 0.85, 0], rille: 0.9 },
   schnee: { bild: 'schneefahrbahn', ro: [5, 0.1, 0, 0], rille: 0.55 },

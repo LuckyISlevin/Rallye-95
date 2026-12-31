@@ -21,6 +21,8 @@ const CYC = {
   cam: ['Kamera', ['Verfolger', 'Haube']],
   musikVol: ['Musik', ['Aus', 'Leise', 'Normal', 'Laut']],
   fxVol: ['Effekte', ['Aus', 'Leise', 'Normal', 'Laut']],
+  grafik: ['Grafik', ['Automatisch', 'Voll', 'Sparsam']],
+  wisch: ['Unschärfe', ['Aus', 'An']],
   copilot: ['Copilot', ['Stumm', 'Spricht']],
   car: ['Auto', CARS.map(c => c.name)],
 };
@@ -289,7 +291,10 @@ function optScreen() {
   show(d => {
     const g = document.createElement('div');
     g.className = 'grid';
-    g.append(...['lenk', 'sens', 'level', 'cam', 'musikVol', 'fxVol', 'copilot'].map(k => cyc(k)), versionButton());
+    g.append(
+      ...['lenk', 'sens', 'level', 'cam', 'grafik', 'wisch', 'musikVol', 'fxVol', 'copilot'].map(k => cyc(k)),
+      versionButton(),
+    );
     const head = row(pxText('Optionen', 3, '#ffe27a'), sp(), btn('Zurück', titleScreen));
     head.style.cssText = 'align-self:stretch;align-items:center';
     d.append(head, g, hintBox());
@@ -439,6 +444,11 @@ function autoDetail(ms) {
   if (slowT < 3000) return;
   const avg = slowT / slowN;
   slowN = slowT = 0;
+  if (avg > 22 && OPT.grafik === 0 && !VIEW.schonen) {
+    /* zuerst die teuren Lichteffekte weglassen, erst danach gröbere Pixel */
+    VIEW.schonen = true;
+    return;
+  }
   if (before && avg > before * 0.88) {
     VIEW.grob--;
     settled = true;

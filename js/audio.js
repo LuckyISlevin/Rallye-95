@@ -11,6 +11,8 @@ const OPT = Object.assign(
     copilot: 1,
     level: 1,
     cam: 0,
+    grafik: 0 /* 0 selbst regeln, 1 alles, 2 sparsam */,
+    wisch: 1,
     car: 0,
   },
   saved,
@@ -258,6 +260,7 @@ const SFX = {
     for (let i = 0, t = 0.09; i < 1 + Math.random() * 3; i++, t += 0.05 + Math.random() * 0.09) SFX.pop(t);
   },
   pop: (t = 0, k = 1) => {
+    P.knall = 1;
     hiss(0.05, 1500, 0.32 * k, 'lowpass', t);
     tone(150, 0.06, 'square', 0.12 * k, t, 60);
   },

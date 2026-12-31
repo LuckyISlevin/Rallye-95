@@ -1,3 +1,3 @@
 'use strict';
 /* Bei jeder Veröffentlichung hochzählen. Installierte Spiele vergleichen damit und bieten das Update an */
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';

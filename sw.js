@@ -15,7 +15,7 @@ const FILES = [
 const FOTOS = [
   ...'asphalt eis erde fels gras matsch moosfels sand sandstein schnee schneefahrbahn schotter waldboden wiese'
     .split(' ')
-    .flatMap(n => [n, n + '-n']),
+    .flatMap(n => [n, n + '-n', n + '-r']),
   ...'alpenpass bayerwald duenental kueste polarnacht'.split(' ').flatMap(n => [`tafel-${n}`, `tafel-${n}-a`, `tafel-${n}-n`]),
   'holz',
   'wasser-n',

@@ -49,9 +49,26 @@ Bis auf `music.js` und `sw.js` werden die Skripte in dieser Reihenfolge geladen 
 
 ## So entsteht das Bild
 
-1. Die Szene wird mit Sonnenlicht, Schattenkarte, Spiegelungen und Dunst in etwa 300 Zeilen Höhe gerechnet.
-2. Danach kommen dunkle Umrisse, Lichtschein um helle Stellen und eine Farbreduktion mit festem 4x4-Raster dazu.
+1. Die Szene wird in etwa 300 Zeilen Höhe gerechnet: Schattenkarte, Spiegelbild, Autos und Landschaft, Raumlicht, Staub.
+2. Danach kommen Bewegungsunschärfe, Umrisse, Lichtstrahlen, Lichtschein, Farbstimmung und eine Farbreduktion mit festem 4x4-Raster.
 3. Das Ergebnis wird ohne Weichzeichnen auf ganze Vielfache vergrößert.
+
+| Technik | Wo |
+|---|---|
+| Procedural Noise | `rauschen` in `gl.js`: Wolkenschatten, Bodenflecken, Staub, Dunst |
+| Normal Maps | `bilder/*-n.png`, für Gebautes `reliefBild`, für Fugen am Auto die Maske aus `carMaske` |
+| Roughness | `bilder/*-r.png`, landet im vierten Kanal der Normalenkarte, Glanz nach GGX |
+| Ambient Occlusion | `RAUMFS`, Kanal r |
+| HDRI Sky | `envBild`: Gleitkomma-Umgebung aus dem Himmelsbild, Helligkeit über Weiß und Sonne sind ergänzt |
+| Soft Shadows | `schatten`: Der Übergang wird mit dem Abstand zum Schattenwerfer breiter |
+| Planar Reflection | `spiegelblick`: am Meer an der Wasserfläche, sonst an nasser, vereister oder asphaltierter Fahrbahn |
+| Subsurface Scattering | `durch`: Laub und Schnee, dazu Wellenkämme |
+| Particles | `dust`, `funke`, `flamme` in `game.js`, Regen, Schnee, Laub und Sand in `luft` |
+| Volumetric Light | `RAUMFS`, Kanäle g (Sonne) und b (Scheinwerfer) |
+| Motion Blur | `FERTIGFS`, abschaltbar in den Optionen |
+| Color Grading | `farbtafel`, Werte je Etappe unter `licht.farbe` in `stages.js` |
+
+In den Optionen steht „Grafik“ auf Automatisch: Fällt die Bildrate unter 45, entfallen zuerst Raumlicht, Spiegelbild, weiche Schatten und Unschärfe, danach werden die Pixel gröber.
 
 Der Stand vor diesem Umbau liegt im Branch `pixel-version-1.4.1`.
 

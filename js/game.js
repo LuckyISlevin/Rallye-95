@@ -502,6 +502,12 @@ function tick(dt) {
     dust(P, 10);
   }
   P.land = 0;
+  /* Funken, wo Blech an Mauer oder Leitplanke schleift, und Flammen aus dem Auspuff bei Fehlzündungen */
+  if (Math.abs(P.lat) > LIM - 0.15 && P.v > 5 && !P.air && Math.random() < dt * (20 + P.v * 2.5)) funke(P, Math.sign(P.lat));
+  if (P.knall) {
+    P.knall = 0;
+    flamme(P);
+  }
   /* Staub und Spuren */
   const q = Math.abs(P.slip);
   if (!P.air && P.v > 6) {
@@ -535,7 +541,7 @@ function tick(dt) {
     p.z += p.vz * dt;
     p.y += p.vy * dt;
     if (p.b < 0) {
-      p.vy -= 9.8 * dt;
+      if (p.vy) p.vy -= 9.8 * dt;
       continue;
     }
     const b = 1 - dt * 1.6;
@@ -644,6 +650,45 @@ function finish(ok) {
   setTimeout(() => {
     if (G.run === id && G.over) resultScreen(ok);
   }, 2600);
+}
+function funke(c, seite) {
+  const fx = Math.sin(c.h),
+    fz = Math.cos(c.h),
+    o = seite * 0.88,
+    l = (Math.random() - 0.5) * 3.4;
+  parts.push({
+    x: c.x + fx * l - fz * o,
+    z: c.z + fz * l + fx * o,
+    y: c.y + 0.3 + Math.random() * 0.4,
+    vx: c.vx * 0.55 + fz * seite * 2 * Math.random() + (Math.random() - 0.5) * 3,
+    vz: c.vz * 0.55 - fx * seite * 2 * Math.random() + (Math.random() - 0.5) * 3,
+    vy: 1 + Math.random() * 3,
+    l: 1,
+    f: 1.7 + Math.random(),
+    b: -2,
+    g: 0.07 + Math.random() * 0.07,
+    w: 0,
+    c: [1, 0.72, 0.28],
+  });
+}
+function flamme(c) {
+  const fx = Math.sin(c.h),
+    fz = Math.cos(c.h);
+  for (let i = 0; i < 3; i++)
+    parts.push({
+      x: c.x - fx * (2.25 + i * 0.13) + fz * 0.5,
+      z: c.z - fz * (2.25 + i * 0.13) - fx * 0.5,
+      y: c.y + 0.3,
+      vx: c.vx * 0.97,
+      vz: c.vz * 0.97,
+      vy: 0,
+      l: 1,
+      f: 11 + i * 3,
+      b: -2,
+      g: 0.42 - i * 0.09,
+      w: Math.random() * 3,
+      c: i ? [1, 0.55, 0.16] : [1, 0.8, 0.5],
+    });
 }
 /* Staub, Matsch, Schnee oder Reifenrauch. b = Bild, g = Größe, d = Dichte, w = Drehung */
 const STAUB = {
